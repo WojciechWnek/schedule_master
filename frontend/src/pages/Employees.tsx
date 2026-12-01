@@ -1,0 +1,57 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { FormEvent, useState } from "react";
+import { api, Role } from "../api";
+import { useAuth } from "../auth";
+
+export default function Employees() {
+  const qc = useQueryClient();
+  const { user: me } = useAuth();
+  const { data: users = [] } = useQuery({ queryKey: ["users"], queryFn: api.users });
+  const [form, setForm] = useState({ name: "", email: "", password: "", role: "employee" as Role });
+  const [error, setError] = useState("");
+  const refresh = () => qc.invalidateQueries({ queryKey: ["users"] });
+
+  const create = useMutation({
+    mutationFn: api.createUser,
+    onSuccess: () => { setForm({ name: "", email: "", password: "", role: "employee" }); setError(""); refresh(); },
+    onError: (e: Error) => setError(e.message),
+  });
+  const toggle = useMutation({ mutationFn: (u: { id: number; active: boolean }) => api.updateUser(u.id, { is_active: u.active }), onSuccess: refresh, onError: (e: Error) => setError(e.message) });
+  const remove = useMutation({ mutationFn: api.deleteUser, onSuccess: refresh, onError: (e: Error) => setError(e.message) });
+
+  const submit = (e: FormEvent) => { e.preventDefault(); create.mutate(form); };
+
+  return (
+    <div className="card">
+      <h1>Employees</h1>
+      {error && <p className="error">{error}</p>}
+      <table>
+        <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th /></tr></thead>
+        <tbody>
+          {users.map((u) => (
+            <tr key={u.id}>
+              <td>{u.name}</td><td>{u.email}</td><td>{u.role}</td>
+              <td>{u.is_active ? "Active" : "Inactive"}</td>
+              <td className="actions">
+                {u.id !== me?.id && <>
+                  <button onClick={() => toggle.mutate({ id: u.id, active: !u.is_active })}>{u.is_active ? "Deactivate" : "Activate"}</button>
+                  <button className="danger" onClick={() => confirm(`Delete ${u.name} and all their shifts?`) && remove.mutate(u.id)}>Delete</button>
+                </>}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <h2>Add person</h2>
+      <form className="inline" onSubmit={submit}>
+        <input placeholder="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+        <input type="email" placeholder="Email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
+        <input type="password" placeholder="Password (min 8)" minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />
+        <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}>
+          <option value="employee">Employee</option><option value="manager">Manager</option>
+        </select>
+        <button className="primary">Add</button>
+      </form>
+    </div>
+  );
+}

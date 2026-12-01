@@ -1,0 +1,65 @@
+from tests.conftest import login
+
+
+def shift(emp, s, e):
+    return {"employee_id": emp, "start": s, "end": e, "position": "Cashier"}
+
+
+D = "2030-01-07T"  # a Monday
+
+
+def test_login_and_me(client, manager):
+    r = client.get("/auth/me", headers=manager)
+    assert r.json()["role"] == "manager"
+    assert client.post("/auth/login", data={"username": "boss@x.com", "password": "bad"}).status_code == 401
+    assert client.get("/auth/me").status_code == 401
+
+
+def test_role_guards(client, manager, employee):
+    assert client.post("/shifts", json=shift(2, D + "08:00:00Z", D + "16:00:00Z"), headers=employee).status_code == 403
+    assert client.post("/users", json={"email": "n@x.com", "name": "N", "password": "password1"}, headers=employee).status_code == 403
+    assert len(client.get("/users", headers=employee).json()) == 1
+    assert len(client.get("/users", headers=manager).json()) == 3
+
+
+def test_overlap_rejected_adjacent_ok(client, manager):
+    assert client.post("/shifts", json=shift(2, D + "08:00:00Z", D + "16:00:00Z"), headers=manager).status_code == 201
+    r = client.post("/shifts", json=shift(2, D + "15:00:00Z", D + "20:00:00Z"), headers=manager)
+    assert r.status_code == 409 and r.json()["detail"]["conflicting_shift"]["employee_id"] == 2
+    assert client.post("/shifts", json=shift(2, D + "16:00:00Z", D + "20:00:00Z"), headers=manager).status_code == 201
+    # a different employee may work the same hours
+    assert client.post("/shifts", json=shift(3, D + "08:00:00Z", D + "16:00:00Z"), headers=manager).status_code == 201
+
+
+def test_cross_midnight_overlap(client, manager):
+    assert client.post("/shifts", json=shift(2, D + "22:00:00Z", "2030-01-08T06:00:00Z"), headers=manager).status_code == 201
+    r = client.post("/shifts", json=shift(2, "2030-01-08T05:00:00Z", "2030-01-08T09:00:00Z"), headers=manager)
+    assert r.status_code == 409
+
+
+def test_timezone_offsets_normalised(client, manager):
+    # 10:00+02:00 == 08:00Z, so this overlaps the 08-16Z shift
+    client.post("/shifts", json=shift(2, D + "08:00:00Z", D + "16:00:00Z"), headers=manager)
+    r = client.post("/shifts", json=shift(2, D + "10:00:00+02:00", D + "12:00:00+02:00"), headers=manager)
+    assert r.status_code == 409
+
+
+def test_update_ignores_self_and_validation(client, manager):
+    sid = client.post("/shifts", json=shift(2, D + "08:00:00Z", D + "16:00:00Z"), headers=manager).json()["id"]
+    assert client.put(f"/shifts/{sid}", json=shift(2, D + "09:00:00Z", D + "17:00:00Z"), headers=manager).status_code == 200
+    assert client.post("/shifts", json=shift(2, D + "20:00:00Z", D + "19:00:00Z"), headers=manager).status_code == 422
+    assert client.post("/shifts", json=shift(2, "2030-01-09T08:00:00", "2030-01-09T09:00:00"), headers=manager).status_code == 422
+
+
+def test_employee_sees_only_own_shifts(client, manager, employee):
+    client.post("/shifts", json=shift(2, D + "08:00:00Z", D + "16:00:00Z"), headers=manager)
+    client.post("/shifts", json=shift(3, D + "08:00:00Z", D + "16:00:00Z"), headers=manager)
+    q = {"from": "2030-01-01T00:00:00Z", "to": "2030-02-01T00:00:00Z"}
+    assert len(client.get("/shifts", params=q, headers=manager).json()) == 2
+    own = client.get("/shifts", params=q, headers=employee).json()
+    assert [s["employee_id"] for s in own] == [2]
+
+
+def test_hour_warning(client, manager):
+    r = client.post("/shifts", json=shift(2, D + "00:00:00Z", D + "14:00:00Z"), headers=manager)
+    assert r.status_code == 201 and any("Daily" in w for w in r.json()["warnings"])

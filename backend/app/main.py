@@ -1,0 +1,21 @@
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from .config import settings
+from .routers import auth, shifts, users
+
+app = FastAPI(title="Schedule Master")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[o.strip() for o in settings.cors_origins.split(",")],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+app.include_router(auth.router)
+app.include_router(users.router)
+app.include_router(shifts.router)
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}

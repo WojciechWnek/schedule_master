@@ -1,0 +1,87 @@
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..db import get_db
+from ..deps import current_user, require_manager
+from ..models import Role, Shift, User
+from ..schemas import ShiftIn, ShiftOut
+from ..services.conflicts import find_overlap, hour_warnings
+
+router = APIRouter(prefix="/shifts", tags=["shifts"])
+
+
+def _conflict(other: Shift) -> HTTPException:
+    return HTTPException(
+        409,
+        detail={
+            "message": "Shift overlaps an existing shift for this employee",
+            "conflicting_shift": ShiftOut.model_validate(other).model_dump(mode="json"),
+        },
+    )
+
+
+def _check_employee(db: Session, employee_id: int) -> None:
+    emp = db.get(User, employee_id)
+    if not emp or not emp.is_active:
+        raise HTTPException(422, "Employee not found or inactive")
+
+
+@router.get("", response_model=list[ShiftOut])
+def list_shifts(
+    from_: datetime = Query(alias="from"),
+    to: datetime = Query(),
+    employee_id: int | None = None,
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    if from_.tzinfo is None or to.tzinfo is None:
+        raise HTTPException(422, "from/to must include a timezone offset")
+    stmt = select(Shift).where(Shift.start < to, Shift.end > from_).order_by(Shift.start)
+    if user.role != Role.manager:
+        stmt = stmt.where(Shift.employee_id == user.id)
+    elif employee_id is not None:
+        stmt = stmt.where(Shift.employee_id == employee_id)
+    return db.scalars(stmt).all()
+
+
+@router.post("", response_model=ShiftOut, status_code=201)
+def create_shift(data: ShiftIn, db: Session = Depends(get_db), me: User = Depends(require_manager)):
+    _check_employee(db, data.employee_id)
+    if other := find_overlap(db, data.employee_id, data.start, data.end):
+        raise _conflict(other)
+    warnings = hour_warnings(db, data.employee_id, data.start, data.end)
+    shift = Shift(**data.model_dump(), created_by=me.id)
+    db.add(shift)
+    db.commit()
+    out = ShiftOut.model_validate(shift)
+    out.warnings = warnings
+    return out
+
+
+@router.put("/{shift_id}", response_model=ShiftOut, dependencies=[Depends(require_manager)])
+def update_shift(shift_id: int, data: ShiftIn, db: Session = Depends(get_db)):
+    shift = db.get(Shift, shift_id)
+    if not shift:
+        raise HTTPException(404, "Shift not found")
+    _check_employee(db, data.employee_id)
+    if other := find_overlap(db, data.employee_id, data.start, data.end, exclude_id=shift_id):
+        raise _conflict(other)
+    warnings = hour_warnings(db, data.employee_id, data.start, data.end, exclude_id=shift_id)
+    for k, v in data.model_dump().items():
+        setattr(shift, k, v)
+    db.commit()
+    out = ShiftOut.model_validate(shift)
+    out.warnings = warnings
+    return out
+
+
+@router.delete("/{shift_id}", status_code=204, dependencies=[Depends(require_manager)])
+def delete_shift(shift_id: int, db: Session = Depends(get_db)):
+    shift = db.get(Shift, shift_id)
+    if not shift:
+        raise HTTPException(404, "Shift not found")
+    db.delete(shift)
+    db.commit()

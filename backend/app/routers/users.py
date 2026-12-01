@@ -1,0 +1,60 @@
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..db import get_db
+from ..deps import current_user, require_manager
+from ..models import Role, User
+from ..schemas import UserCreate, UserOut, UserUpdate
+from ..security import hash_password
+
+router = APIRouter(prefix="/users", tags=["users"])
+
+
+@router.get("", response_model=list[UserOut])
+def list_users(db: Session = Depends(get_db), user: User = Depends(current_user)):
+    # Employees only see themselves; managers see everyone.
+    if user.role == Role.manager:
+        return db.scalars(select(User).order_by(User.name)).all()
+    return [user]
+
+
+@router.post("", response_model=UserOut, status_code=201, dependencies=[Depends(require_manager)])
+def create_user(data: UserCreate, db: Session = Depends(get_db)):
+    email = data.email.lower()
+    if db.scalar(select(User).where(User.email == email)):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Email already registered")
+    user = User(email=email, name=data.name, hashed_password=hash_password(data.password), role=data.role)
+    db.add(user)
+    db.commit()
+    return user
+
+
+@router.patch("/{user_id}", response_model=UserOut)
+def update_user(user_id: int, data: UserUpdate, db: Session = Depends(get_db), me: User = Depends(require_manager)):
+    user = db.get(User, user_id)
+    if not user:
+        raise HTTPException(404, "User not found")
+    if user.id == me.id and (data.role == Role.employee or data.is_active is False):
+        raise HTTPException(400, "You cannot demote or deactivate yourself")
+    if data.name is not None:
+        user.name = data.name
+    if data.password is not None:
+        user.hashed_password = hash_password(data.password)
+    if data.role is not None:
+        user.role = data.role
+    if data.is_active is not None:
+        user.is_active = data.is_active
+    db.commit()
+    return user
+
+
+@router.delete("/{user_id}", status_code=204)
+def delete_user(user_id: int, db: Session = Depends(get_db), me: User = Depends(require_manager)):
+    user = db.get(User, user_id)
+    if not user:
+        raise HTTPException(404, "User not found")
+    if user.id == me.id:
+        raise HTTPException(400, "You cannot delete yourself")
+    db.delete(user)
+    db.commit()
