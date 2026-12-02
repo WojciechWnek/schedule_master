@@ -12,6 +12,14 @@ class Role(str, enum.Enum):
     employee = "employee"
 
 
+class Location(Base):
+    """A work location, configured by managers; employees can pick one as a preference."""
+    __tablename__ = "locations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120), unique=True)
+
+
 class User(Base):
     __tablename__ = "users"
 
@@ -25,6 +33,9 @@ class User(Base):
     # days are 5 distinct weekday numbers, Monday=0 .. Sunday=6.
     preferred_shift: Mapped[int | None] = mapped_column(nullable=True)
     preferred_days: Mapped[list[int] | None] = mapped_column(JSON, nullable=True)
+    # Optional; must be one of the manager-configured locations.
+    preferred_location_id: Mapped[int | None] = mapped_column(
+        ForeignKey("locations.id", ondelete="SET NULL"), nullable=True)
 
 
 class Shift(Base):

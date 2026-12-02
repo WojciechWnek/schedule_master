@@ -3,11 +3,14 @@ import { FormEvent, useState } from "react";
 import { api, Role } from "../api";
 import { useAuth } from "../auth";
 import { DAY_NAMES } from "./Preferences";
+import Locations from "./Locations";
 
 export default function Employees() {
   const qc = useQueryClient();
   const { user: me } = useAuth();
   const { data: users = [] } = useQuery({ queryKey: ["users"], queryFn: api.users });
+  const { data: locations = [] } = useQuery({ queryKey: ["locations"], queryFn: api.locations });
+  const locationName = (id: number | null) => locations.find((l) => l.id === id)?.name ?? "—";
   const [form, setForm] = useState({ name: "", email: "", password: "", role: "employee" as Role });
   const [error, setError] = useState("");
   const refresh = () => qc.invalidateQueries({ queryKey: ["users"] });
@@ -27,13 +30,14 @@ export default function Employees() {
       <h1>Employees</h1>
       {error && <p className="error">{error}</p>}
       <table>
-        <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Shift pref.</th><th>Days pref.</th><th>Status</th><th /></tr></thead>
+        <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Shift pref.</th><th>Days pref.</th><th>Location pref.</th><th>Status</th><th /></tr></thead>
         <tbody>
           {users.map((u) => (
             <tr key={u.id}>
               <td>{u.name}</td><td>{u.email}</td><td>{u.role}</td>
               <td>{u.preferred_shift ? `${u.preferred_shift === 1 ? "1st" : "2nd"} shift` : "—"}</td>
               <td>{u.preferred_days ? u.preferred_days.map((d) => DAY_NAMES[d]).join(", ") : "—"}</td>
+              <td>{locationName(u.preferred_location_id)}</td>
               <td>{u.is_active ? "Active" : "Inactive"}</td>
               <td className="actions">
                 {u.id !== me?.id && <>
@@ -55,6 +59,7 @@ export default function Employees() {
         </select>
         <button className="primary">Add</button>
       </form>
+      <Locations />
     </div>
   );
 }

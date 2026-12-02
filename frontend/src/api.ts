@@ -1,7 +1,8 @@
 const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
 export type Role = "manager" | "employee";
-export interface User { id: number; email: string; name: string; role: Role; is_active: boolean; preferred_shift: 1 | 2 | null; preferred_days: number[] | null }
+export interface User { id: number; email: string; name: string; role: Role; is_active: boolean; preferred_shift: 1 | 2 | null; preferred_days: number[] | null; preferred_location_id: number | null }
+export interface Location { id: number; name: string }
 export interface Shift { id: number; employee_id: number; start: string; end: string; position: string; warnings: string[] }
 export interface ShiftInput { employee_id: number; start: string; end: string; position: string }
 
@@ -42,8 +43,13 @@ export const api = {
     request<User>("/users", { method: "POST", body: JSON.stringify(u) }),
   updateUser: (id: number, u: Partial<{ name: string; password: string; role: Role; is_active: boolean }>) =>
     request<User>(`/users/${id}`, { method: "PATCH", body: JSON.stringify(u) }),
-  setPreferences: (id: number, p: { shift: 1 | 2; days: number[] }) =>
+  setPreferences: (id: number, p: { shift: 1 | 2; days: number[]; location_id: number | null }) =>
     request<User>(`/users/${id}/preferences`, { method: "PUT", body: JSON.stringify(p) }),
+  locations: () => request<Location[]>("/locations"),
+  createLocation: (name: string) => request<Location>("/locations", { method: "POST", body: JSON.stringify({ name }) }),
+  renameLocation: (id: number, name: string) =>
+    request<Location>(`/locations/${id}`, { method: "PUT", body: JSON.stringify({ name }) }),
+  deleteLocation: (id: number) => request<void>(`/locations/${id}`, { method: "DELETE" }),
   deleteUser: (id: number) => request<void>(`/users/${id}`, { method: "DELETE" }),
   shifts: (from: Date, to: Date) =>
     request<Shift[]>(`/shifts?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`),

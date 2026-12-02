@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..deps import current_user, require_manager
-from ..models import Role, User
+from ..models import Location, Role, User
 from ..schemas import PreferencesIn, UserCreate, UserOut, UserUpdate
 from ..security import hash_password
 
@@ -38,6 +38,9 @@ def set_preferences(user_id: int, data: PreferencesIn, db: Session = Depends(get
     user = db.get(User, user_id)
     if not user:
         raise HTTPException(404, "User not found")
+    if data.location_id is not None and not db.get(Location, data.location_id):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Unknown location")
+    user.preferred_location_id = data.location_id
     user.preferred_shift = data.shift
     user.preferred_days = data.days
     db.commit()

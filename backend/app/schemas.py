@@ -15,6 +15,7 @@ class UserOut(BaseModel):
     is_active: bool
     preferred_shift: int | None = None
     preferred_days: list[int] | None = None
+    preferred_location_id: int | None = None
 
 
 class UserCreate(BaseModel):
@@ -31,9 +32,28 @@ class UserRegister(BaseModel):
     password: str = Field(min_length=8, max_length=128)
 
 
+class LocationIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+
+    @field_validator("name")
+    @classmethod
+    def strip_name(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("name must not be blank")
+        return v
+
+
+class LocationOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    name: str
+
+
 class PreferencesIn(BaseModel):
     shift: Literal[1, 2]
     days: list[int] = Field(description="Exactly 5 distinct weekdays, Monday=0 .. Sunday=6")
+    location_id: int | None = Field(default=None, description="Optional; id of a configured location")
 
     @field_validator("days")
     @classmethod

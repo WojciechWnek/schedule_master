@@ -90,3 +90,27 @@ def test_preferences(client, manager, employee):
     assert client.put("/users/1/preferences", json=ok, headers=employee).status_code == 403
     assert client.put("/users/2/preferences", json={"shift": 1, "days": [2, 3, 4, 5, 6]}, headers=manager).status_code == 200
     assert client.put("/users/99/preferences", json=ok, headers=manager).status_code == 404
+
+
+def test_locations_and_location_preference(client, manager, employee):
+    # only managers configure locations; everyone logged in can list them
+    assert client.post("/locations", json={"name": "Downtown"}, headers=employee).status_code == 403
+    lid = client.post("/locations", json={"name": "Downtown"}, headers=manager).json()["id"]
+    assert client.post("/locations", json={"name": "downtown"}, headers=manager).status_code == 409
+    assert client.post("/locations", json={"name": "  "}, headers=manager).status_code == 422
+    assert [l["name"] for l in client.get("/locations", headers=employee).json()] == ["Downtown"]
+    assert client.put(f"/locations/{lid}", json={"name": "HQ"}, headers=manager).json()["name"] == "HQ"
+
+    base = {"shift": 1, "days": [0, 1, 2, 3, 4]}
+    # location is optional
+    r = client.put("/users/2/preferences", json=base, headers=employee)
+    assert r.status_code == 200 and r.json()["preferred_location_id"] is None
+    r = client.put("/users/2/preferences", json={**base, "location_id": lid}, headers=employee)
+    assert r.json()["preferred_location_id"] == lid
+    assert client.put("/users/2/preferences", json={**base, "location_id": 999}, headers=employee).status_code == 422
+
+    # deleting a location clears it from users' preferences
+    assert client.delete(f"/locations/{lid}", headers=employee).status_code == 403
+    assert client.delete(f"/locations/{lid}", headers=manager).status_code == 204
+    assert client.get("/auth/me", headers=employee).json()["preferred_location_id"] is None
+    assert client.delete(f"/locations/{lid}", headers=manager).status_code == 404

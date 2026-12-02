@@ -2,7 +2,7 @@ from sqlalchemy import select
 
 from .config import settings
 from .db import SessionLocal
-from .models import Role, User
+from .models import Location, Role, User
 from .security import hash_password
 
 # Demo employees for local dev. Change the password outside local dev.
@@ -15,6 +15,8 @@ DEMO_EMPLOYEES = [
     ("dave@example.com", "Dave Wilson", 2, [2, 3, 4, 5, 6]),
 ]
 
+DEMO_LOCATIONS = ["Downtown", "Airport", "Warehouse"]
+
 
 def main() -> None:
     with SessionLocal() as db:
@@ -22,6 +24,10 @@ def main() -> None:
             db.add(User(email=settings.seed_manager_email, name="Manager",
                         hashed_password=hash_password(settings.seed_manager_password), role=Role.manager))
             print(f"Seeded manager {settings.seed_manager_email}")
+        for loc in DEMO_LOCATIONS:
+            if not db.scalar(select(Location).where(Location.name == loc)):
+                db.add(Location(name=loc))
+                print(f"Seeded location {loc}")
         for email, name, shift, days in DEMO_EMPLOYEES:
             if not db.scalar(select(User).where(User.email == email)):
                 db.add(User(email=email, name=name,

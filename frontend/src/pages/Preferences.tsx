@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FormEvent, useState } from "react";
 import { api } from "../api";
 import { useAuth } from "../auth";
@@ -11,11 +11,13 @@ export default function Preferences() {
   const qc = useQueryClient();
   const [shift, setShift] = useState<1 | 2>(user?.preferred_shift ?? 1);
   const [days, setDays] = useState<number[]>(user?.preferred_days ?? [0, 1, 2, 3, 4]);
+  const { data: locations = [] } = useQuery({ queryKey: ["locations"], queryFn: api.locations });
+  const [locationId, setLocationId] = useState<number | null>(user?.preferred_location_id ?? null);
   const [msg, setMsg] = useState("");
   const [error, setError] = useState("");
 
   const save = useMutation({
-    mutationFn: () => api.setPreferences(user!.id, { shift, days }),
+    mutationFn: () => api.setPreferences(user!.id, { shift, days, location_id: locationId }),
     onSuccess: () => { setError(""); setMsg("Preferences saved."); qc.invalidateQueries({ queryKey: ["me"] }); qc.invalidateQueries({ queryKey: ["users"] }); },
     onError: (e: Error) => { setMsg(""); setError(e.message); },
   });
@@ -40,6 +42,11 @@ export default function Preferences() {
           </label>
         ))}
         <p>{days.length} of {DAYS_REQUIRED} selected</p>
+        <h2>Preferred location (optional)</h2>
+        <select value={locationId ?? ""} onChange={(e) => { setMsg(""); setLocationId(e.target.value ? Number(e.target.value) : null); }}>
+          <option value="">No preference</option>
+          {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+        </select>
         {error && <p className="error">{error}</p>}
         {msg && <p>{msg}</p>}
         <button className="primary" disabled={days.length !== DAYS_REQUIRED || save.isPending}>Save</button>
