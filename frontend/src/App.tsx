@@ -2,8 +2,10 @@ import { ReactNode } from "react";
 import { Navigate, NavLink, Route, Routes } from "react-router-dom";
 import { useAuth } from "./auth";
 import Employees from "./pages/Employees";
+import Landing from "./pages/Landing";
 import Login from "./pages/Login";
 import Schedule from "./pages/Schedule";
+import SignUp from "./pages/SignUp";
 
 function Protected({ children, manager }: { children: ReactNode; manager?: boolean }) {
   const { user, loading } = useAuth();
@@ -32,7 +34,8 @@ export default function App() {
       <main>
         <Routes>
           <Route path="/login" element={<Login />} />
-          <Route path="/" element={<Protected><Schedule /></Protected>} />
+          <Route path="/signup" element={<SignUp />} />
+          <Route path="/" element={user ? <Schedule /> : <Landing />} />
           <Route path="/employees" element={<Protected manager><Employees /></Protected>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

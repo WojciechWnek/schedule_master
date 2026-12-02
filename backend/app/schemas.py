@@ -21,6 +21,13 @@ class UserCreate(BaseModel):
     role: Role = Role.employee
 
 
+class UserRegister(BaseModel):
+    """Public sign-up. No role field: self-registered accounts are always employees."""
+    email: EmailStr
+    name: str = Field(min_length=1, max_length=120)
+    password: str = Field(min_length=8, max_length=128)
+
+
 class UserUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     password: str | None = Field(default=None, min_length=8, max_length=128)

@@ -34,6 +34,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 export const api = {
   login: (email: string, password: string) =>
     request<{ access_token: string }>("/auth/login", { method: "POST", body: new URLSearchParams({ username: email, password }) }),
+  register: (u: { email: string; name: string; password: string }) =>
+    request<User>("/auth/register", { method: "POST", body: JSON.stringify(u) }),
   me: () => request<User>("/auth/me"),
   users: () => request<User[]>("/users"),
   createUser: (u: { email: string; name: string; password: string; role: Role }) =>

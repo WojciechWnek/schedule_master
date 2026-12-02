@@ -28,3 +28,8 @@ table { width: 100%; border-collapse: collapse; } th, td { text-align: left; pad
 .backdrop { position: fixed; inset: 0; background: rgba(20,24,36,.4); display: grid; place-items: center; }
 .dialog { background: #fff; border-radius: 10px; padding: 20px; width: 380px; display: grid; gap: 12px; }
 .dialog h3 { margin: 0; }
+.landing { text-align: center; margin: 120px auto; max-width: 520px; display: grid; gap: 12px; }
+.landing h1 { font-size: 40px; margin: 0; } .landing p { color: var(--muted); font-size: 18px; margin: 0 0 12px; }
+.landing .actions { justify-content: center; }
+a.btn { font: inherit; padding: 10px 22px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--text); text-decoration: none; }
+a.btn:hover { background: #f0f2f6; } a.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; } a.btn.primary:hover { filter: brightness(1.1); background: var(--accent); }

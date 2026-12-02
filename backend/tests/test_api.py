@@ -63,3 +63,13 @@ def test_employee_sees_only_own_shifts(client, manager, employee):
 def test_hour_warning(client, manager):
     r = client.post("/shifts", json=shift(2, D + "00:00:00Z", D + "14:00:00Z"), headers=manager)
     assert r.status_code == 201 and any("Daily" in w for w in r.json()["warnings"])
+
+
+def test_public_register_creates_employee_only(client, manager):
+    body = {"email": "New@X.com", "name": "New", "password": "password1", "role": "manager"}
+    r = client.post("/auth/register", json=body)
+    assert r.status_code == 201 and r.json()["role"] == "employee" and r.json()["email"] == "new@x.com"
+    assert client.post("/auth/register", json=body).status_code == 409
+    assert client.post("/auth/register", json={**body, "email": "a@x.com", "password": "short"}).status_code == 422
+    tok = client.post("/auth/login", data={"username": "new@x.com", "password": "password1"}).json()["access_token"]
+    assert client.get("/auth/me", headers={"Authorization": f"Bearer {tok}"}).json()["role"] == "employee"
