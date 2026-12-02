@@ -1,7 +1,7 @@
 import enum
 from datetime import datetime
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Index, String
+from sqlalchemy import JSON, DateTime, Enum, ForeignKey, Index, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -21,6 +21,10 @@ class User(Base):
     hashed_password: Mapped[str] = mapped_column(String(255))
     role: Mapped[Role] = mapped_column(Enum(Role, name="role"), default=Role.employee)
     is_active: Mapped[bool] = mapped_column(default=True)
+    # Scheduling preferences (null = not set). Shift is 1 (first) or 2 (second);
+    # days are 5 distinct weekday numbers, Monday=0 .. Sunday=6.
+    preferred_shift: Mapped[int | None] = mapped_column(nullable=True)
+    preferred_days: Mapped[list[int] | None] = mapped_column(JSON, nullable=True)
 
 
 class Shift(Base):

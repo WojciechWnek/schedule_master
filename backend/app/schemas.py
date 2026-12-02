@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
@@ -12,6 +13,8 @@ class UserOut(BaseModel):
     name: str
     role: Role
     is_active: bool
+    preferred_shift: int | None = None
+    preferred_days: list[int] | None = None
 
 
 class UserCreate(BaseModel):
@@ -26,6 +29,20 @@ class UserRegister(BaseModel):
     email: EmailStr
     name: str = Field(min_length=1, max_length=120)
     password: str = Field(min_length=8, max_length=128)
+
+
+class PreferencesIn(BaseModel):
+    shift: Literal[1, 2]
+    days: list[int] = Field(description="Exactly 5 distinct weekdays, Monday=0 .. Sunday=6")
+
+    @field_validator("days")
+    @classmethod
+    def check_days(cls, v: list[int]) -> list[int]:
+        if len(v) != 5 or len(set(v)) != 5:
+            raise ValueError("choose exactly 5 different days")
+        if any(d < 0 or d > 6 for d in v):
+            raise ValueError("days must be between 0 (Monday) and 6 (Sunday)")
+        return sorted(v)
 
 
 class UserUpdate(BaseModel):

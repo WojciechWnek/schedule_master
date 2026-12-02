@@ -4,6 +4,7 @@ import { useAuth } from "./auth";
 import Employees from "./pages/Employees";
 import Landing from "./pages/Landing";
 import Login from "./pages/Login";
+import Preferences from "./pages/Preferences";
 import Schedule from "./pages/Schedule";
 import SignUp from "./pages/SignUp";
 
@@ -24,6 +25,7 @@ export default function App() {
           <strong>Schedule Master</strong>
           <nav>
             <NavLink to="/" end>Schedule</NavLink>
+            <NavLink to="/preferences">My preferences</NavLink>
             {user.role === "manager" && <NavLink to="/employees">Employees</NavLink>}
           </nav>
           <span className="spacer" />
@@ -36,6 +38,7 @@ export default function App() {
           <Route path="/login" element={<Login />} />
           <Route path="/signup" element={<SignUp />} />
           <Route path="/" element={user ? <Schedule /> : <Landing />} />
+          <Route path="/preferences" element={<Protected><Preferences /></Protected>} />
           <Route path="/employees" element={<Protected manager><Employees /></Protected>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

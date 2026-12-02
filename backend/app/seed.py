@@ -5,15 +5,30 @@ from .db import SessionLocal
 from .models import Role, User
 from .security import hash_password
 
+# Demo employees for local dev. Change the password outside local dev.
+DEMO_PASSWORD = "password123"
+# (email, name, preferred shift 1|2, preferred days Mon=0..Sun=6)
+DEMO_EMPLOYEES = [
+    ("alice@example.com", "Alice Johnson", 1, [0, 1, 2, 3, 4]),
+    ("bob@example.com", "Bob Smith", 2, [0, 1, 2, 3, 4]),
+    ("carol@example.com", "Carol Davis", 1, [1, 2, 3, 4, 5]),
+    ("dave@example.com", "Dave Wilson", 2, [2, 3, 4, 5, 6]),
+]
+
 
 def main() -> None:
     with SessionLocal() as db:
-        if db.scalar(select(User).where(User.role == Role.manager)):
-            return
-        db.add(User(email=settings.seed_manager_email, name="Manager",
-                    hashed_password=hash_password(settings.seed_manager_password), role=Role.manager))
+        if not db.scalar(select(User).where(User.role == Role.manager)):
+            db.add(User(email=settings.seed_manager_email, name="Manager",
+                        hashed_password=hash_password(settings.seed_manager_password), role=Role.manager))
+            print(f"Seeded manager {settings.seed_manager_email}")
+        for email, name, shift, days in DEMO_EMPLOYEES:
+            if not db.scalar(select(User).where(User.email == email)):
+                db.add(User(email=email, name=name,
+                            hashed_password=hash_password(DEMO_PASSWORD), role=Role.employee,
+                            preferred_shift=shift, preferred_days=days))
+                print(f"Seeded employee {email}")
         db.commit()
-        print(f"Seeded manager {settings.seed_manager_email}")
 
 
 if __name__ == "__main__":

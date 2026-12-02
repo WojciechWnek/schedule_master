@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..deps import current_user, require_manager
 from ..models import Role, User
-from ..schemas import UserCreate, UserOut, UserUpdate
+from ..schemas import PreferencesIn, UserCreate, UserOut, UserUpdate
 from ..security import hash_password
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -26,6 +26,20 @@ def create_user(data: UserCreate, db: Session = Depends(get_db)):
         raise HTTPException(status.HTTP_409_CONFLICT, "Email already registered")
     user = User(email=email, name=data.name, hashed_password=hash_password(data.password), role=data.role)
     db.add(user)
+    db.commit()
+    return user
+
+
+@router.put("/{user_id}/preferences", response_model=UserOut)
+def set_preferences(user_id: int, data: PreferencesIn, db: Session = Depends(get_db), me: User = Depends(current_user)):
+    # Employees may edit only their own preferences; managers may edit anyone's.
+    if me.role != Role.manager and me.id != user_id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "You can only edit your own preferences")
+    user = db.get(User, user_id)
+    if not user:
+        raise HTTPException(404, "User not found")
+    user.preferred_shift = data.shift
+    user.preferred_days = data.days
     db.commit()
     return user
 

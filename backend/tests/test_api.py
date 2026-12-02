@@ -73,3 +73,20 @@ def test_public_register_creates_employee_only(client, manager):
     assert client.post("/auth/register", json={**body, "email": "a@x.com", "password": "short"}).status_code == 422
     tok = client.post("/auth/login", data={"username": "new@x.com", "password": "password1"}).json()["access_token"]
     assert client.get("/auth/me", headers={"Authorization": f"Bearer {tok}"}).json()["role"] == "employee"
+
+
+def test_preferences(client, manager, employee):
+    ok = {"shift": 2, "days": [4, 0, 1, 2, 3]}
+    r = client.put("/users/2/preferences", json=ok, headers=employee)
+    assert r.status_code == 200
+    assert r.json()["preferred_shift"] == 2 and r.json()["preferred_days"] == [0, 1, 2, 3, 4]
+    assert client.get("/auth/me", headers=employee).json()["preferred_shift"] == 2
+    # validation: shift 1|2 only, exactly 5 distinct days in 0..6
+    assert client.put("/users/2/preferences", json={**ok, "shift": 3}, headers=employee).status_code == 422
+    assert client.put("/users/2/preferences", json={**ok, "days": [0, 1, 2, 3]}, headers=employee).status_code == 422
+    assert client.put("/users/2/preferences", json={**ok, "days": [0, 0, 1, 2, 3]}, headers=employee).status_code == 422
+    assert client.put("/users/2/preferences", json={**ok, "days": [0, 1, 2, 3, 7]}, headers=employee).status_code == 422
+    # employees can't edit others; managers can
+    assert client.put("/users/1/preferences", json=ok, headers=employee).status_code == 403
+    assert client.put("/users/2/preferences", json={"shift": 1, "days": [2, 3, 4, 5, 6]}, headers=manager).status_code == 200
+    assert client.put("/users/99/preferences", json=ok, headers=manager).status_code == 404

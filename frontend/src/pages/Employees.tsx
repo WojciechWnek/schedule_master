@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FormEvent, useState } from "react";
 import { api, Role } from "../api";
 import { useAuth } from "../auth";
+import { DAY_NAMES } from "./Preferences";
 
 export default function Employees() {
   const qc = useQueryClient();
@@ -26,11 +27,13 @@ export default function Employees() {
       <h1>Employees</h1>
       {error && <p className="error">{error}</p>}
       <table>
-        <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th /></tr></thead>
+        <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Shift pref.</th><th>Days pref.</th><th>Status</th><th /></tr></thead>
         <tbody>
           {users.map((u) => (
             <tr key={u.id}>
               <td>{u.name}</td><td>{u.email}</td><td>{u.role}</td>
+              <td>{u.preferred_shift ? `${u.preferred_shift === 1 ? "1st" : "2nd"} shift` : "—"}</td>
+              <td>{u.preferred_days ? u.preferred_days.map((d) => DAY_NAMES[d]).join(", ") : "—"}</td>
               <td>{u.is_active ? "Active" : "Inactive"}</td>
               <td className="actions">
                 {u.id !== me?.id && <>
