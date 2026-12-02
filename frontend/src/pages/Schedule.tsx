@@ -1,6 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { api, Shift, User } from "../api";
+import { api, AutoScheduleResult, ScheduleMode, Shift, User } from "../api";
 import { useAuth } from "../auth";
 import ShiftDialog, { DialogState } from "./ShiftDialog";
 
@@ -14,11 +14,26 @@ const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.get
 const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
 const hm = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
+const MODES: { value: ScheduleMode; name: string; help: string }[] = [
+  { value: "preferences", name: "Follow preferences", help: "Schedules everyone exactly on their preferred shift and days." },
+  { value: "coverage", name: "Ensure coverage", help: "Follows preferences, then fills gaps so every shift (1st and 2nd, every day) has at least one person." },
+];
+
 export default function Schedule() {
+  const qc = useQueryClient();
   const { user } = useAuth();
   const isManager = user?.role === "manager";
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
   const [dialog, setDialog] = useState<DialogState | null>(null);
+  const [autoOpen, setAutoOpen] = useState(false);
+  const [mode, setMode] = useState<ScheduleMode>("preferences");
+  const [result, setResult] = useState<AutoScheduleResult | null>(null);
+  const [autoError, setAutoError] = useState("");
+  const auto = useMutation({
+    mutationFn: () => api.autoSchedule(weekStart, mode),
+    onSuccess: (r) => { setResult(r); setAutoError(""); qc.invalidateQueries({ queryKey: ["shifts"] }); },
+    onError: (e: Error) => { setResult(null); setAutoError(e.message); },
+  });
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart]);
   const weekEnd = addDays(weekStart, 7);
 
@@ -43,7 +58,31 @@ export default function Schedule() {
         <button onClick={() => setWeekStart(addDays(weekStart, 7))}>→</button>
         <h2>{days[0].toLocaleDateString()} – {days[6].toLocaleDateString()}</h2>
         {isLoading && <span>Loading…</span>}
+        {isManager && <button className="primary" style={{ marginLeft: "auto" }} onClick={() => { setAutoOpen(!autoOpen); setResult(null); setAutoError(""); }}>Auto-schedule</button>}
       </div>
+      {isManager && autoOpen && (
+        <div className="card">
+          <h3>Auto-schedule this week</h3>
+          {MODES.map((m) => (
+            <div key={m.value}>
+              <label>
+                <input type="radio" name="mode" checked={mode === m.value} onChange={() => { setMode(m.value); setResult(null); }} /> <strong>{m.name}</strong>
+              </label>
+              <small> — {m.help}</small>
+            </div>
+          ))}
+          <p><small>1st shift 06:00–14:00, 2nd shift 14:00–22:00. Existing shifts are never changed; overlapping ones are skipped.</small></p>
+          <button className="primary" disabled={auto.isPending} onClick={() => auto.mutate()}>{auto.isPending ? "Scheduling…" : "Run"}</button>
+          {autoError && <p className="error">{autoError}</p>}
+          {result && (
+            <div>
+              <p>Created {result.created.length} shift(s).</p>
+              {result.uncovered.length > 0 && <><strong>Not covered:</strong><ul>{result.uncovered.map((m) => <li key={m}>{m}</li>)}</ul></>}
+              {result.skipped.length > 0 && <><strong>Skipped:</strong><ul>{result.skipped.map((m) => <li key={m}>{m}</li>)}</ul></>}
+            </div>
+          )}
+        </div>
+      )}
       <div className="grid-wrap">
         <table className="grid">
           <thead>

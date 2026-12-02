@@ -6,6 +6,9 @@ export interface Location { id: number; name: string }
 export interface Shift { id: number; employee_id: number; start: string; end: string; position: string; warnings: string[] }
 export interface ShiftInput { employee_id: number; start: string; end: string; position: string }
 
+export type ScheduleMode = "preferences" | "coverage";
+export interface AutoScheduleResult { mode: ScheduleMode; created: Shift[]; skipped: string[]; uncovered: string[] }
+
 export class ApiError extends Error {
   constructor(public status: number, message: string, public detail?: unknown) { super(message); }
 }
@@ -55,5 +58,7 @@ export const api = {
     request<Shift[]>(`/shifts?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`),
   createShift: (s: ShiftInput) => request<Shift>("/shifts", { method: "POST", body: JSON.stringify(s) }),
   updateShift: (id: number, s: ShiftInput) => request<Shift>(`/shifts/${id}`, { method: "PUT", body: JSON.stringify(s) }),
+  autoSchedule: (weekStart: Date, mode: ScheduleMode) =>
+    request<AutoScheduleResult>("/shifts/auto-schedule", { method: "POST", body: JSON.stringify({ week_start: weekStart.toISOString(), mode }) }),
   deleteShift: (id: number) => request<void>(`/shifts/${id}`, { method: "DELETE" }),
 };

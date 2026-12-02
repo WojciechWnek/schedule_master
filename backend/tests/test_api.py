@@ -114,3 +114,46 @@ def test_locations_and_location_preference(client, manager, employee):
     assert client.delete(f"/locations/{lid}", headers=manager).status_code == 204
     assert client.get("/auth/me", headers=employee).json()["preferred_location_id"] is None
     assert client.delete(f"/locations/{lid}", headers=manager).status_code == 404
+
+
+def _prefs(client, headers, uid, shift, days):
+    assert client.put(f"/users/{uid}/preferences", json={"shift": shift, "days": days}, headers=headers).status_code == 200
+
+
+WEEK = "2030-01-07T00:00:00Z"  # Monday
+
+
+def test_auto_schedule_follows_preferences(client, manager, employee):
+    _prefs(client, manager, 2, 2, [0, 1, 2, 3, 4])  # emp: 2nd shift Mon-Fri; emp2 (id 3) has no preferences
+    r = client.post("/shifts/auto-schedule", json={"week_start": WEEK, "mode": "preferences"}, headers=manager)
+    assert r.status_code == 200
+    body = r.json()
+    assert len(body["created"]) == 5 and body["uncovered"] == []
+    assert all(s["employee_id"] == 2 for s in body["created"])
+    assert body["created"][0]["start"].startswith("2030-01-07T14:00") and body["created"][0]["end"].startswith("2030-01-07T22:00")
+    assert any("Emp2" in m and "no preferences" in m for m in body["skipped"])
+    # re-running never duplicates or moves shifts: everything is reported as overlapping
+    again = client.post("/shifts/auto-schedule", json={"week_start": WEEK, "mode": "preferences"}, headers=manager).json()
+    assert again["created"] == [] and sum("overlaps" in m for m in again["skipped"]) == 5
+
+
+def test_auto_schedule_coverage_fills_gaps(client, manager, employee):
+    _prefs(client, manager, 2, 1, [0, 1, 2, 3, 4])  # 1st shift Mon-Fri
+    _prefs(client, manager, 3, 2, [0, 1, 2, 3, 4])  # 2nd shift Mon-Fri
+    r = client.post("/shifts/auto-schedule", json={"week_start": WEEK, "mode": "coverage"}, headers=manager).json()
+    # weekend is empty after preferences; the two people can take one weekend shift each before hitting 48h/week
+    assert len(r["created"]) == 12
+    assert sorted(m.split(":")[0] for m in r["uncovered"]) == ["Sun 1st shift", "Sun 2nd shift"]
+    # nobody is double-booked and weekly limits are respected (no warnings)
+    assert all(s["warnings"] == [] for s in r["created"])
+    # the weekend shifts went to the person who prefers that shift
+    sat = [s for s in r["created"] if s["start"].startswith("2030-01-12")]
+    assert {(s["employee_id"], s["start"][11:13]) for s in sat} == {(2, "06"), (3, "14")}
+
+
+def test_auto_schedule_guards(client, manager, employee):
+    body = {"week_start": WEEK, "mode": "coverage"}
+    assert client.post("/shifts/auto-schedule", json=body, headers=employee).status_code == 403
+    assert client.post("/shifts/auto-schedule", json={**body, "week_start": "2030-01-08T00:00:00Z"}, headers=manager).status_code == 422
+    assert client.post("/shifts/auto-schedule", json={**body, "week_start": "2030-01-07T00:00:00"}, headers=manager).status_code == 422
+    assert client.post("/shifts/auto-schedule", json={**body, "mode": "nope"}, headers=manager).status_code == 422

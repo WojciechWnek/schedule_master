@@ -1,3 +1,4 @@
+import enum
 from datetime import datetime, timezone
 from typing import Literal
 
@@ -112,3 +113,29 @@ class ShiftOut(BaseModel):
     def _ensure_utc(cls, v: datetime) -> datetime:
         # SQLite (tests) returns naive datetimes; Postgres returns aware ones.
         return v.replace(tzinfo=timezone.utc) if v.tzinfo is None else v.astimezone(timezone.utc)
+
+
+class ScheduleMode(str, enum.Enum):
+    preferences = "preferences"  # "Follow preferences": exactly each person's preferred shift and days
+    coverage = "coverage"        # "Ensure coverage": preferences, then fill gaps so every shift has someone
+
+
+class AutoScheduleIn(BaseModel):
+    week_start: datetime = Field(description="Monday 00:00 of the week, with a timezone offset")
+    mode: ScheduleMode
+
+    @field_validator("week_start")
+    @classmethod
+    def check_week_start(cls, v: datetime) -> datetime:
+        if v.tzinfo is None:
+            raise ValueError("week_start must include a timezone offset")
+        if v.weekday() != 0:
+            raise ValueError("week_start must be a Monday")
+        return v
+
+
+class AutoScheduleOut(BaseModel):
+    mode: ScheduleMode
+    created: list[ShiftOut]
+    skipped: list[str] = Field(default=[], description="Shifts not created, with the reason")
+    uncovered: list[str] = Field(default=[], description="Coverage mode: shifts nobody could be found for")

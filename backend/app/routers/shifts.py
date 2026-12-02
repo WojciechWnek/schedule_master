@@ -7,7 +7,8 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..deps import current_user, require_manager
 from ..models import Role, Shift, User
-from ..schemas import ShiftIn, ShiftOut
+from ..schemas import AutoScheduleIn, AutoScheduleOut, ShiftIn, ShiftOut
+from ..services.autoschedule import auto_schedule
 from ..services.conflicts import find_overlap, hour_warnings
 
 router = APIRouter(prefix="/shifts", tags=["shifts"])
@@ -59,6 +60,18 @@ def create_shift(data: ShiftIn, db: Session = Depends(get_db), me: User = Depend
     out = ShiftOut.model_validate(shift)
     out.warnings = warnings
     return out
+
+
+@router.post("/auto-schedule", response_model=AutoScheduleOut)
+def auto_schedule_week(data: AutoScheduleIn, db: Session = Depends(get_db), me: User = Depends(require_manager)):
+    created, skipped, uncovered = auto_schedule(db, data.week_start, data.mode, me.id)
+    db.commit()
+    outs = []
+    for sh in created:
+        o = ShiftOut.model_validate(sh)
+        o.warnings = getattr(sh, "warnings", [])
+        outs.append(o)
+    return AutoScheduleOut(mode=data.mode, created=outs, skipped=skipped, uncovered=uncovered)
 
 
 @router.put("/{shift_id}", response_model=ShiftOut, dependencies=[Depends(require_manager)])
