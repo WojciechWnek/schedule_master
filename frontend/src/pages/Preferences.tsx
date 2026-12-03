@@ -31,25 +31,29 @@ export default function Preferences() {
   return (
     <div className="card">
       <h1>My preferences</h1>
-      <form onSubmit={submit}>
-        <h2>Preferred shift</h2>
-        <label><input type="radio" name="shift" checked={shift === 1} onChange={() => setShift(1)} /> 1st shift</label>{" "}
-        <label><input type="radio" name="shift" checked={shift === 2} onChange={() => setShift(2)} /> 2nd shift</label>
+      <form className="prefs" onSubmit={submit}>
+        <h2 style={{ marginTop: 24 }}>Preferred shift</h2>
+        <div className="chips">
+          <label className="chip"><input type="radio" name="shift" checked={shift === 1} onChange={() => setShift(1)} /> 1st shift, 06:00–14:00</label>
+          <label className="chip"><input type="radio" name="shift" checked={shift === 2} onChange={() => setShift(2)} /> 2nd shift, 14:00–22:00</label>
+        </div>
         <h2>Preferred working days (choose {DAYS_REQUIRED})</h2>
-        {DAY_NAMES.map((name, d) => (
-          <label key={d} style={{ marginRight: 12 }}>
-            <input type="checkbox" checked={days.includes(d)} onChange={() => toggleDay(d)} /> {name}
-          </label>
-        ))}
-        <p>{days.length} of {DAYS_REQUIRED} selected</p>
+        <div className="chips">
+          {DAY_NAMES.map((name, d) => (
+            <label key={d} className="chip">
+              <input type="checkbox" checked={days.includes(d)} onChange={() => toggleDay(d)} /> {name}
+            </label>
+          ))}
+        </div>
+        <p className="note" aria-live="polite">{days.length} of {DAYS_REQUIRED} selected</p>
         <h2>Preferred location (optional)</h2>
-        <select value={locationId ?? ""} onChange={(e) => { setMsg(""); setLocationId(e.target.value ? Number(e.target.value) : null); }}>
+        <select style={{ maxWidth: 320 }} value={locationId ?? ""} onChange={(e) => { setMsg(""); setLocationId(e.target.value ? Number(e.target.value) : null); }}>
           <option value="">No preference</option>
           {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
         </select>
-        {error && <p className="error">{error}</p>}
-        {msg && <p>{msg}</p>}
-        <button className="primary" disabled={days.length !== DAYS_REQUIRED || save.isPending}>Save</button>
+        {error && <p className="error" role="alert">{error}</p>}
+        {msg && <p role="status">{msg}</p>}
+        <div><button className="primary" disabled={days.length !== DAYS_REQUIRED || save.isPending}>Save preferences</button></div>
       </form>
     </div>
   );

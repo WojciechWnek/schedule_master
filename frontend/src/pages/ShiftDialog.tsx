@@ -44,17 +44,17 @@ export default function ShiftDialog({ state, users, onClose }: { state: DialogSt
 
   if (warnings.length) {
     return (
-      <div className="backdrop"><div className="dialog">
+      <div className="backdrop"><div className="dialog" role="alertdialog" aria-modal="true">
         <h3>Shift saved, with warnings</h3>
         <ul>{warnings.map((w) => <li key={w} className="warn">{w}</li>)}</ul>
-        <div className="actions"><button className="primary" onClick={onClose}>OK</button></div>
+        <div className="actions"><button className="primary" onClick={onClose}>Close</button></div>
       </div></div>
     );
   }
 
   return (
     <div className="backdrop" onClick={onClose}>
-      <form className="dialog" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
+      <form className="dialog" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
         <h3>{shift ? "Edit shift" : "New shift"}</h3>
         <label>Employee
           <select value={employeeId} onChange={(e) => setEmployeeId(+e.target.value)}>
@@ -63,8 +63,8 @@ export default function ShiftDialog({ state, users, onClose }: { state: DialogSt
         </label>
         <label>Start<input type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} required /></label>
         <label>End<input type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} required /></label>
-        <label>Position / note<input value={position} maxLength={120} onChange={(e) => setPosition(e.target.value)} /></label>
-        {error && <p className="error">{error}</p>}
+        <label>Position or note<input value={position} maxLength={120} onChange={(e) => setPosition(e.target.value)} /></label>
+        {error && <p className="error" role="alert">{error}</p>}
         <div className="actions">
           {shift && <button type="button" className="danger" onClick={() => remove.mutate()}>Delete</button>}
           <span className="spacer" />

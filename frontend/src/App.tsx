@@ -22,15 +22,15 @@ export default function App() {
     <>
       {user && (
         <header className="topbar">
-          <strong>Schedule Master</strong>
+          <strong className="brand">Schedule Master</strong>
           <nav>
             <NavLink to="/" end>Schedule</NavLink>
             <NavLink to="/preferences">My preferences</NavLink>
             {user.role === "manager" && <NavLink to="/employees">Employees</NavLink>}
           </nav>
           <span className="spacer" />
-          <span>{user.name} ({user.role})</span>
-          <button onClick={logout}>Log out</button>
+          <span className="who">{user.name}, {user.role}</span>
+          <button onClick={logout}>Sign out</button>
         </header>
       )}
       <main>

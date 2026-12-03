@@ -12,6 +12,7 @@ function startOfWeek(d: Date) {
 }
 const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
+const dayFrac = (iso: string) => { const d = new Date(iso); return (d.getHours() * 60 + d.getMinutes()) / 1440; };
 const hm = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 const MODES: { value: ScheduleMode; name: string; help: string }[] = [
@@ -51,29 +52,29 @@ export default function Schedule() {
     shifts.filter((s) => s.employee_id === empId).reduce((t, s) => t + (+new Date(s.end) - +new Date(s.start)) / 3_600_000, 0);
 
   return (
-    <div className="card">
+    <div>
       <div className="toolbar">
         <button onClick={() => setWeekStart(addDays(weekStart, -7))}>←</button>
         <button onClick={() => setWeekStart(startOfWeek(new Date()))}>Today</button>
         <button onClick={() => setWeekStart(addDays(weekStart, 7))}>→</button>
-        <h2>{days[0].toLocaleDateString()} – {days[6].toLocaleDateString()}</h2>
-        {isLoading && <span>Loading…</span>}
+        <h2>{days[0].toLocaleDateString([], { day: "numeric", month: "short" })} – {days[6].toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })}</h2>
+        {isLoading && <span className="note">Loading…</span>}
         {isManager && <button className="primary" style={{ marginLeft: "auto" }} onClick={() => { setAutoOpen(!autoOpen); setResult(null); setAutoError(""); }}>Auto-schedule</button>}
       </div>
       {isManager && autoOpen && (
         <div className="card">
           <h3>Auto-schedule this week</h3>
           {MODES.map((m) => (
-            <div key={m.value}>
+            <div key={m.value} className="mode">
               <label>
                 <input type="radio" name="mode" checked={mode === m.value} onChange={() => { setMode(m.value); setResult(null); }} /> <strong>{m.name}</strong>
               </label>
-              <small> — {m.help}</small>
+              <small>{m.help}</small>
             </div>
           ))}
-          <p><small>1st shift 06:00–14:00, 2nd shift 14:00–22:00. Existing shifts are never changed; overlapping ones are skipped.</small></p>
+          <p className="note">1st shift 06:00–14:00, 2nd shift 14:00–22:00. Existing shifts are never changed; overlapping ones are skipped.</p>
           <button className="primary" disabled={auto.isPending} onClick={() => auto.mutate()}>{auto.isPending ? "Scheduling…" : "Run"}</button>
-          {autoError && <p className="error">{autoError}</p>}
+          {autoError && <p className="error" role="alert">{autoError}</p>}
           {result && (
             <div>
               <p>Created {result.created.length} shift(s).</p>
@@ -101,21 +102,22 @@ export default function Schedule() {
               <tr key={u.id}>
                 <th className="rowhead">{u.name}</th>
                 {days.map((d) => (
-                  <td key={+d} className={isManager ? "clickable" : ""}
+                  <td key={+d} data-label={d.toLocaleDateString([], { weekday: "long" })} className={isManager ? "clickable" : ""}
                       onClick={() => isManager && setDialog({ employeeId: u.id, date: d })}>
                     {cellShifts(u.id, d).map((s) => (
-                      <div key={s.id} className="shift" title={s.position}
+                      <div key={s.id} className={"shift" + (s.warnings?.length ? " flagged" : "")} title={[s.position, ...(s.warnings ?? [])].filter(Boolean).join("\n")}
                            onClick={(e) => { e.stopPropagation(); isManager && setDialog({ employeeId: u.id, date: d, shift: s }); }}>
                         {hm(s.start)}–{hm(s.end)}
                         {s.position && <small>{s.position}</small>}
+                        <span className="track" aria-hidden="true"><i style={{ left: `${dayFrac(s.start) * 100}%`, width: `${Math.max(2, ((+new Date(s.end) - +new Date(s.start)) / 864000))}%` }} /></span>
                       </div>
                     ))}
                   </td>
                 ))}
-                <td className="hours">{hours(u.id).toFixed(1)}</td>
+                <td className="hours" data-label="Hours">{hours(u.id).toFixed(1)}</td>
               </tr>
             ))}
-            {rows.length === 0 && <tr><td colSpan={9} className="center">No employees yet.</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={9} className="center empty-row">No employees yet. A manager can add people under Employees.</td></tr>}
           </tbody>
         </table>
       </div>

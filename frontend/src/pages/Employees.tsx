@@ -28,13 +28,13 @@ export default function Employees() {
   return (
     <div className="card">
       <h1>Employees</h1>
-      {error && <p className="error">{error}</p>}
-      <table>
-        <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Shift pref.</th><th>Days pref.</th><th>Location pref.</th><th>Status</th><th /></tr></thead>
+      {error && <p className="error" role="alert">{error}</p>}
+      <div className="table-wrap"><table>
+        <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Preferred shift</th><th>Preferred days</th><th>Preferred location</th><th>Status</th><th /></tr></thead>
         <tbody>
           {users.map((u) => (
             <tr key={u.id}>
-              <td>{u.name}</td><td>{u.email}</td><td>{u.role}</td>
+              <th scope="row">{u.name}</th><td>{u.email}</td><td>{u.role}</td>
               <td>{u.preferred_shift ? `${u.preferred_shift === 1 ? "1st" : "2nd"} shift` : "—"}</td>
               <td>{u.preferred_days ? u.preferred_days.map((d) => DAY_NAMES[d]).join(", ") : "—"}</td>
               <td>{locationName(u.preferred_location_id)}</td>
@@ -48,7 +48,7 @@ export default function Employees() {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
       <h2>Add person</h2>
       <form className="inline" onSubmit={submit}>
         <input placeholder="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
@@ -57,7 +57,7 @@ export default function Employees() {
         <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}>
           <option value="employee">Employee</option><option value="manager">Manager</option>
         </select>
-        <button className="primary">Add</button>
+        <button className="primary">Add person</button>
       </form>
       <Locations />
     </div>

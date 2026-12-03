@@ -20,8 +20,8 @@ export default function Locations() {
   return (
     <>
       <h2>Locations</h2>
-      {error && <p className="error">{error}</p>}
-      <table>
+      {error && <p className="error" role="alert">{error}</p>}
+      <div className="table-wrap"><table>
         <thead><tr><th>Name</th><th /></tr></thead>
         <tbody>
           {locations.map((l) => (
@@ -35,8 +35,8 @@ export default function Locations() {
           ))}
           {locations.length === 0 && <tr><td colSpan={2}>No locations yet.</td></tr>}
         </tbody>
-      </table>
-      <form className="inline" onSubmit={submit}>
+      </table></div>
+      <form className="inline" style={{ marginTop: 12 }} onSubmit={submit}>
         <input placeholder="New location" value={name} onChange={(e) => setName(e.target.value)} required />
         <button className="primary">Add location</button>
       </form>
