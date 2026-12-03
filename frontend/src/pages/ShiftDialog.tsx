@@ -58,7 +58,7 @@ export default function ShiftDialog({ state, users, onClose }: { state: DialogSt
         <h3>{shift ? "Edit shift" : "New shift"}</h3>
         <label>Employee
           <select value={employeeId} onChange={(e) => setEmployeeId(+e.target.value)}>
-            {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+            {users.map((u) => <option key={u.id} value={u.id}>{u.name}{u.is_active ? "" : " (inactive)"}</option>)}
           </select>
         </label>
         <label>Start<input type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} required /></label>

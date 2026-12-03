@@ -121,7 +121,7 @@ export default function Schedule() {
           </tbody>
         </table>
       </div>
-      {dialog && <ShiftDialog state={dialog} users={users.filter((u) => u.is_active)} onClose={() => setDialog(null)} />}
+      {dialog && <ShiftDialog state={dialog} users={users.filter((u) => u.is_active || u.id === dialog.employeeId)} onClose={() => setDialog(null)} />}
     </div>
   );
 }

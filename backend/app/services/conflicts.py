@@ -30,16 +30,82 @@ def _hours_in_window(db: Session, employee_id: int, lo: datetime, hi: datetime, 
     return total
 
 
-def hour_warnings(db: Session, employee_id: int, start: datetime, end: datetime, exclude_id: int | None = None) -> list[str]:
-    """Soft limits: warn (not block) when daily/weekly hours (UTC) are exceeded."""
+Span = tuple[datetime, datetime]
+_DAY, _WEEK = timedelta(days=1), timedelta(days=7)
+
+
+def _utc(d: datetime) -> datetime:
+    return _aware(d).astimezone(timezone.utc)
+
+
+def _span_hours(spans: list[Span], lo: datetime, hi: datetime) -> float:
+    return sum(max((min(b, hi) - max(a, lo)).total_seconds(), 0) for a, b in spans) / 3600
+
+
+def _midnight(d: datetime) -> datetime:
+    return d.replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def _week_floor(start: datetime) -> datetime:
+    day = _midnight(start)
+    return day - timedelta(days=day.weekday())
+
+
+def _periods(start: datetime, end: datetime, first: datetime, step: timedelta):
+    """Yield the [lo, hi) calendar windows (UTC day or ISO week) that [start, end) touches."""
+    lo = first
+    while lo < end:
+        yield lo, lo + step
+        lo += step
+
+
+def _limit_warnings(others: list[Span], start: datetime, end: datetime) -> list[str]:
+    """Soft limits: warn (not block) when UTC-day / ISO-week hours would be exceeded.
+
+    `others` are the employee's other shifts (UTC-aware). Every day/week the new shift touches is
+    checked, with both the new and the existing shifts clipped to that window.
+    """
+    start, end = _utc(start), _utc(end)
+    new = [(start, end)]
     warnings: list[str] = []
-    new_hours = (end - start).total_seconds() / 3600
-    day = start.astimezone(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
-    day_total = _hours_in_window(db, employee_id, day, day + timedelta(days=1), exclude_id) + min(new_hours, 24)
+    day_total = max(_span_hours(others, lo, hi) + _span_hours(new, lo, hi)
+                    for lo, hi in _periods(start, end, _midnight(start), _DAY))
     if day_total > settings.max_daily_hours:
         warnings.append(f"Daily hours would be {day_total:.1f}h (limit {settings.max_daily_hours:g}h)")
-    week = day - timedelta(days=day.weekday())
-    week_total = _hours_in_window(db, employee_id, week, week + timedelta(days=7), exclude_id) + new_hours
+    week_total = max(_span_hours(others, lo, hi) + _span_hours(new, lo, hi)
+                     for lo, hi in _periods(start, end, _week_floor(start), _WEEK))
     if week_total > settings.max_weekly_hours:
         warnings.append(f"Weekly hours would be {week_total:.1f}h (limit {settings.max_weekly_hours:g}h)")
     return warnings
+
+
+def _load_spans(db: Session, employee_ids: set[int], lo: datetime, hi: datetime) -> list[Shift]:
+    return list(db.scalars(select(Shift).where(Shift.employee_id.in_(employee_ids), Shift.start < hi, Shift.end > lo)))
+
+
+def _week_bounds(start: datetime, end: datetime) -> tuple[datetime, datetime]:
+    start, end = _utc(start), _utc(end)
+    lo = _week_floor(start)
+    return lo, list(_periods(start, end, lo, _WEEK))[-1][1]
+
+
+def hour_warnings(db: Session, employee_id: int, start: datetime, end: datetime, exclude_id: int | None = None) -> list[str]:
+    """Daily/weekly hour-limit warnings for a shift that is about to be saved."""
+    lo, hi = _week_bounds(start, end)
+    others = [(_utc(s.start), _utc(s.end)) for s in _load_spans(db, {employee_id}, lo, hi) if s.id != exclude_id]
+    return _limit_warnings(others, start, end)
+
+
+def warnings_for_shifts(db: Session, shifts: list[Shift]) -> dict[int, list[str]]:
+    """Hour-limit warnings for saved shifts (shift id -> warnings), using one query for all of them."""
+    if not shifts:
+        return {}
+    bounds = [_week_bounds(s.start, s.end) for s in shifts]
+    by_emp: dict[int, list[Shift]] = {}
+    for s in _load_spans(db, {s.employee_id for s in shifts}, min(b[0] for b in bounds), max(b[1] for b in bounds)):
+        by_emp.setdefault(s.employee_id, []).append(s)
+    return {
+        s.id: _limit_warnings(
+            [(_utc(o.start), _utc(o.end)) for o in by_emp.get(s.employee_id, []) if o.id != s.id], s.start, s.end)
+        for s in shifts
+    }

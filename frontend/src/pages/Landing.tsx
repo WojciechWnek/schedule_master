@@ -18,7 +18,7 @@ export default function Landing() {
     <section className="landing">
       <div>
         <h1>Plan the week. Everyone sees their shifts.</h1>
-        <p>Managers build the rota on one grid and get a warning when someone is double-booked or running long. Employees open the app and see only their own hours.</p>
+        <p>Managers build the rota on one grid. Double-booked shifts are blocked, and long days or weeks are flagged. Employees open the app and see only their own hours.</p>
         <div className="actions">
           <Link to="/login" className="btn primary">Sign in</Link>
           <Link to="/signup" className="btn">Create an account</Link>
@@ -41,7 +41,7 @@ export default function Landing() {
             ))}
           </div>
         ))}
-        <figcaption>Marek's Friday is flagged: it would take him over the weekly hour limit.</figcaption>
+        <figcaption>An orange shift means that person is over the daily or weekly hour limit.</figcaption>
       </figure>
     </section>
   );

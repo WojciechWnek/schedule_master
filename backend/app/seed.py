@@ -19,11 +19,12 @@ DEMO_LOCATIONS = ["Downtown", "Airport", "Warehouse"]
 
 
 def main() -> None:
+    manager_email = settings.seed_manager_email.lower()  # login lower-cases the email it is given
     with SessionLocal() as db:
         if not db.scalar(select(User).where(User.role == Role.manager)):
-            db.add(User(email=settings.seed_manager_email, name="Manager",
+            db.add(User(email=manager_email, name="Manager",
                         hashed_password=hash_password(settings.seed_manager_password), role=Role.manager))
-            print(f"Seeded manager {settings.seed_manager_email}")
+            print(f"Seeded manager {manager_email}")
         for loc in DEMO_LOCATIONS:
             if not db.scalar(select(Location).where(Location.name == loc)):
                 db.add(Location(name=loc))

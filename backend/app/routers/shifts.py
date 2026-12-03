@@ -9,7 +9,7 @@ from ..deps import current_user, require_manager
 from ..models import Role, Shift, User
 from ..schemas import AutoScheduleIn, AutoScheduleOut, ShiftIn, ShiftOut
 from ..services.autoschedule import auto_schedule
-from ..services.conflicts import find_overlap, hour_warnings
+from ..services.conflicts import find_overlap, hour_warnings, warnings_for_shifts
 
 router = APIRouter(prefix="/shifts", tags=["shifts"])
 
@@ -45,7 +45,14 @@ def list_shifts(
         stmt = stmt.where(Shift.employee_id == user.id)
     elif employee_id is not None:
         stmt = stmt.where(Shift.employee_id == employee_id)
-    return db.scalars(stmt).all()
+    shifts = db.scalars(stmt).all()
+    warnings = warnings_for_shifts(db, shifts)
+    outs = []
+    for sh in shifts:
+        out = ShiftOut.model_validate(sh)
+        out.warnings = warnings[sh.id]
+        outs.append(out)
+    return outs
 
 
 @router.post("", response_model=ShiftOut, status_code=201)

@@ -9,6 +9,15 @@ export interface ShiftInput { employee_id: number; start: string; end: string; p
 export type ScheduleMode = "preferences" | "coverage";
 export interface AutoScheduleResult { mode: ScheduleMode; created: Shift[]; skipped: string[]; uncovered: string[] }
 
+/** Local wall-clock time with its UTC offset (e.g. 2030-01-07T00:00:00+01:00); toISOString() would drop the offset. */
+export function toOffsetISO(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  const off = -d.getTimezoneOffset();
+  const abs = Math.abs(off);
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}` +
+    `${off >= 0 ? "+" : "-"}${p(Math.floor(abs / 60))}:${p(abs % 60)}`;
+}
+
 export class ApiError extends Error {
   constructor(public status: number, message: string, public detail?: unknown) { super(message); }
 }
@@ -20,6 +29,9 @@ export function setToken(t: string | null) {
   if (t) localStorage.setItem("token", t); else localStorage.removeItem("token");
 }
 
+let onUnauthorized: (() => void) | null = null;
+export const setUnauthorizedHandler = (fn: (() => void) | null) => { onUnauthorized = fn; };
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (token) headers.set("Authorization", `Bearer ${token}`);
@@ -27,6 +39,11 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(API_URL + path, { ...init, headers });
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => null);
+  if (res.status === 401 && token && path !== "/auth/login") {
+    // The saved token expired or its user was deactivated: drop it so the app falls back to the sign-in flow.
+    setToken(null);
+    onUnauthorized?.();
+  }
   if (!res.ok) {
     const d = data?.detail;
     const msg = typeof d === "string" ? d : d?.message ?? (Array.isArray(d) ? d.map((e: { msg: string }) => e.msg).join("; ") : "Request failed");
@@ -59,6 +76,6 @@ export const api = {
   createShift: (s: ShiftInput) => request<Shift>("/shifts", { method: "POST", body: JSON.stringify(s) }),
   updateShift: (id: number, s: ShiftInput) => request<Shift>(`/shifts/${id}`, { method: "PUT", body: JSON.stringify(s) }),
   autoSchedule: (weekStart: Date, mode: ScheduleMode) =>
-    request<AutoScheduleResult>("/shifts/auto-schedule", { method: "POST", body: JSON.stringify({ week_start: weekStart.toISOString(), mode }) }),
+    request<AutoScheduleResult>("/shifts/auto-schedule", { method: "POST", body: JSON.stringify({ week_start: toOffsetISO(weekStart), mode }) }),
   deleteShift: (id: number) => request<void>(`/shifts/${id}`, { method: "DELETE" }),
 };

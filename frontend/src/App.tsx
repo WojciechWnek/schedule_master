@@ -17,7 +17,7 @@ function Protected({ children, manager }: { children: ReactNode; manager?: boole
 }
 
 export default function App() {
-  const { user, logout } = useAuth();
+  const { user, loading, logout } = useAuth();
   return (
     <>
       {user && (
@@ -37,7 +37,7 @@ export default function App() {
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route path="/signup" element={<SignUp />} />
-          <Route path="/" element={user ? <Schedule /> : <Landing />} />
+          <Route path="/" element={loading ? <p className="center">Loading…</p> : user ? <Schedule /> : <Landing />} />
           <Route path="/preferences" element={<Protected><Preferences /></Protected>} />
           <Route path="/employees" element={<Protected manager><Employees /></Protected>} />
           <Route path="*" element={<Navigate to="/" replace />} />

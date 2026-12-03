@@ -157,3 +157,80 @@ def test_auto_schedule_guards(client, manager, employee):
     assert client.post("/shifts/auto-schedule", json={**body, "week_start": "2030-01-08T00:00:00Z"}, headers=manager).status_code == 422
     assert client.post("/shifts/auto-schedule", json={**body, "week_start": "2030-01-07T00:00:00"}, headers=manager).status_code == 422
     assert client.post("/shifts/auto-schedule", json={**body, "mode": "nope"}, headers=manager).status_code == 422
+
+
+def test_auto_schedule_uses_the_viewers_utc_offset(client, manager, employee):
+    # The UI sends local Monday 00:00 with its offset; in UTC+1 that is still Sunday 23:00Z, which must be accepted.
+    _prefs(client, manager, 2, 1, [0, 1, 2, 3, 4])
+    r = client.post("/shifts/auto-schedule", json={"week_start": "2030-01-07T00:00:00+01:00", "mode": "preferences"}, headers=manager)
+    assert r.status_code == 200, r.text
+    first = r.json()["created"][0]
+    assert first["start"].startswith("2030-01-07T05:00") and first["end"].startswith("2030-01-07T13:00")  # 06-14 local
+
+
+def test_listed_shifts_carry_hour_warnings(client, manager, employee):
+    client.post("/shifts", json=shift(2, D + "00:00:00Z", D + "14:00:00Z"), headers=manager)
+    client.post("/shifts", json=shift(3, D + "08:00:00Z", D + "16:00:00Z"), headers=manager)
+    q = {"from": "2030-01-01T00:00:00Z", "to": "2030-02-01T00:00:00Z"}
+    by_emp = {s["employee_id"]: s["warnings"] for s in client.get("/shifts", params=q, headers=manager).json()}
+    assert any("Daily" in w for w in by_emp[2]) and by_emp[3] == []
+
+
+def test_hour_limits_count_each_day_of_a_night_shift_separately(client, manager):
+    assert client.post("/shifts", json=shift(2, D + "08:00:00Z", D + "16:00:00Z"), headers=manager).status_code == 201
+    # 22:00-06:00 puts only 2h on Monday (8h + 2h = 10h <= 12h) and 6h on Tuesday
+    r = client.post("/shifts", json=shift(2, D + "22:00:00Z", "2030-01-08T06:00:00Z"), headers=manager)
+    assert r.status_code == 201 and r.json()["warnings"] == []
+
+
+def test_weekly_hour_warning(client, manager):
+    for day in range(7, 12):  # Mon-Fri 8h = 40h
+        client.post("/shifts", json=shift(2, f"2030-01-{day:02d}T08:00:00Z", f"2030-01-{day:02d}T16:00:00Z"), headers=manager)
+    r = client.post("/shifts", json=shift(2, "2030-01-12T08:00:00Z", "2030-01-12T17:00:00Z"), headers=manager)
+    assert [w.split()[0] for w in r.json()["warnings"]] == ["Weekly"]
+
+
+def test_shift_update_and_delete(client, manager, employee):
+    sid = client.post("/shifts", json=shift(2, D + "08:00:00Z", D + "16:00:00Z"), headers=manager).json()["id"]
+    assert client.put(f"/shifts/{sid}", json=shift(2, D + "09:00:00Z", D + "17:00:00Z"), headers=employee).status_code == 403
+    assert client.delete(f"/shifts/{sid}", headers=employee).status_code == 403
+    assert client.put("/shifts/999", json=shift(2, D + "09:00:00Z", D + "17:00:00Z"), headers=manager).status_code == 404
+    assert client.post("/shifts", json=shift(99, D + "09:00:00Z", D + "17:00:00Z"), headers=manager).status_code == 422
+    assert client.delete(f"/shifts/{sid}", headers=manager).status_code == 204
+    assert client.delete(f"/shifts/{sid}", headers=manager).status_code == 404
+
+
+def test_user_management_guards(client, manager, employee):
+    # manager can't demote, deactivate or delete themselves
+    assert client.patch("/users/1", json={"role": "employee"}, headers=manager).status_code == 400
+    assert client.patch("/users/1", json={"is_active": False}, headers=manager).status_code == 400
+    assert client.delete("/users/1", headers=manager).status_code == 400
+    assert client.patch("/users/2", json={"name": "Renamed"}, headers=employee).status_code == 403
+    assert client.patch("/users/2", json={"name": "Renamed"}, headers=manager).json()["name"] == "Renamed"
+    # a deactivated user can no longer use their token or log in
+    assert client.patch("/users/2", json={"is_active": False}, headers=manager).json()["is_active"] is False
+    assert client.get("/auth/me", headers=employee).status_code == 401
+    assert client.post("/auth/login", data={"username": "emp@x.com", "password": "password1"}).status_code == 401
+    # inactive people can't be given shifts
+    assert client.post("/shifts", json=shift(2, D + "08:00:00Z", D + "16:00:00Z"), headers=manager).status_code == 422
+
+
+def test_delete_user_removes_their_shifts(client, manager):
+    client.post("/shifts", json=shift(2, D + "08:00:00Z", D + "16:00:00Z"), headers=manager)
+    client.post("/shifts", json=shift(3, D + "08:00:00Z", D + "16:00:00Z"), headers=manager)
+    assert client.delete("/users/2", headers=manager).status_code == 204
+    q = {"from": "2030-01-01T00:00:00Z", "to": "2030-02-01T00:00:00Z"}
+    assert [s["employee_id"] for s in client.get("/shifts", params=q, headers=manager).json()] == [3]
+    assert client.delete("/users/2", headers=manager).status_code == 404
+
+
+def test_passwords_are_limited_to_what_bcrypt_reads(client, manager):
+    body = {"email": "p@x.com", "name": "P", "password": "x" * 73}
+    assert client.post("/auth/register", json=body).status_code == 422
+    assert client.post("/auth/register", json={**body, "password": "x" * 72}).status_code == 201
+
+
+def test_list_shifts_requires_timezone(client, manager):
+    q = {"from": "2030-01-01T00:00:00", "to": "2030-02-01T00:00:00Z"}
+    assert client.get("/shifts", params=q, headers=manager).status_code == 422
+    assert client.get("/health").json() == {"status": "ok"}

@@ -1,10 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..deps import current_user, require_manager
-from ..models import Location, Role, User
+from ..models import Location, Role, Shift, User
 from ..schemas import PreferencesIn, UserCreate, UserOut, UserUpdate
 from ..security import hash_password
 
@@ -73,5 +73,9 @@ def delete_user(user_id: int, db: Session = Depends(get_db), me: User = Depends(
         raise HTTPException(404, "User not found")
     if user.id == me.id:
         raise HTTPException(400, "You cannot delete yourself")
+    # Remove their shifts and clear authorship explicitly (don't rely on the FKs' ON DELETE rules;
+    # SQLite doesn't enforce FKs, which would leave orphaned shifts in a local run).
+    db.execute(delete(Shift).where(Shift.employee_id == user_id))
+    db.execute(update(Shift).where(Shift.created_by == user_id).values(created_by=None))
     db.delete(user)
     db.commit()

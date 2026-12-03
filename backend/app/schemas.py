@@ -1,10 +1,20 @@
 import enum
 from datetime import datetime, timezone
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 from .models import Role
+
+
+def _bcrypt_limit(v: str) -> str:
+    # bcrypt only reads the first 72 bytes; refuse longer passwords instead of silently truncating them.
+    if len(v.encode()) > 72:
+        raise ValueError("password must be at most 72 bytes")
+    return v
+
+
+Password = Annotated[str, Field(min_length=8), AfterValidator(_bcrypt_limit)]
 
 
 class UserOut(BaseModel):
@@ -22,7 +32,7 @@ class UserOut(BaseModel):
 class UserCreate(BaseModel):
     email: EmailStr
     name: str = Field(min_length=1, max_length=120)
-    password: str = Field(min_length=8, max_length=128)
+    password: Password
     role: Role = Role.employee
 
 
@@ -30,7 +40,7 @@ class UserRegister(BaseModel):
     """Public sign-up. No role field: self-registered accounts are always employees."""
     email: EmailStr
     name: str = Field(min_length=1, max_length=120)
-    password: str = Field(min_length=8, max_length=128)
+    password: Password
 
 
 class LocationIn(BaseModel):
@@ -68,7 +78,7 @@ class PreferencesIn(BaseModel):
 
 class UserUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
-    password: str | None = Field(default=None, min_length=8, max_length=128)
+    password: Password | None = None
     role: Role | None = None
     is_active: bool | None = None
 
