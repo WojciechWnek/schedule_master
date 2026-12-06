@@ -1,6 +1,7 @@
 import { ReactNode } from "react";
 import { Navigate, NavLink, Route, Routes } from "react-router-dom";
 import { useAuth } from "./auth";
+import Account from "./pages/Account";
 import Employees from "./pages/Employees";
 import Landing from "./pages/Landing";
 import Login from "./pages/Login";
@@ -39,6 +40,7 @@ export default function App() {
           <nav aria-label="Main">
             <NavLink to="/" end>Schedule</NavLink>
             <NavLink to="/preferences">My preferences</NavLink>
+            <NavLink to="/account">Account</NavLink>
             {user.role === "manager" && <NavLink to="/employees">Employees</NavLink>}
           </nav>
           <span className="spacer" />
@@ -52,6 +54,7 @@ export default function App() {
           <Route path="/signup" element={<SignUp />} />
           <Route path="/" element={loading ? <p className="center">Loading…</p> : user ? <Schedule /> : <Landing />} />
           <Route path="/preferences" element={<Protected><Preferences /></Protected>} />
+          <Route path="/account" element={<Protected><Account /></Protected>} />
           <Route path="/employees" element={<Protected manager><Employees /></Protected>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

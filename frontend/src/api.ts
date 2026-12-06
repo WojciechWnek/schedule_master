@@ -59,6 +59,9 @@ export const api = {
   register: (u: { email: string; name: string; password: string }) =>
     request<User>("/auth/register", { method: "POST", body: JSON.stringify(u) }),
   me: () => request<User>("/auth/me"),
+  updateProfile: (name: string) => request<User>("/auth/me", { method: "PATCH", body: JSON.stringify({ name }) }),
+  changePassword: (current_password: string, new_password: string) =>
+    request<{ access_token: string }>("/auth/change-password", { method: "POST", body: JSON.stringify({ current_password, new_password }) }),
   users: () => request<User[]>("/users"),
   createUser: (u: { email: string; name: string; password: string; role: Role }) =>
     request<User>("/users", { method: "POST", body: JSON.stringify(u) }),

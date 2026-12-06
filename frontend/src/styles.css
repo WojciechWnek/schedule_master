@@ -153,3 +153,8 @@ tbody th[scope=row] { color: var(--ink); font-weight: 700; font-size: inherit; }
 /* Draft shifts (managers only): dashed outline, no fill, until the week is published */
 .shift.draft:not(.flagged) { background: transparent; border: 1px dashed var(--shift-edge); border-left: 3px dashed var(--shift-edge); }
 .shift .draft-tag { text-transform: uppercase; letter-spacing: .06em; font-size: 10px; font-weight: 700; color: var(--ink); }
+
+/* Account page */
+.account { max-width: 440px; margin: 0 auto; display: grid; gap: 20px; }
+.account h1, .account h2 { margin: 0; }
+.account form.card { display: grid; gap: 12px; }

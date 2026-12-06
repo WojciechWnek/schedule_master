@@ -29,6 +29,8 @@ class User(Base):
     hashed_password: Mapped[str] = mapped_column(String(255))
     role: Mapped[Role] = mapped_column(Enum(Role, name="role"), default=Role.employee)
     is_active: Mapped[bool] = mapped_column(default=True)
+    # Carried in every JWT; bumped when the password changes or is reset, which signs the user out everywhere else.
+    token_version: Mapped[int] = mapped_column(default=0, server_default="0")
     # Scheduling preferences (null = not set). Shift is 1 (first) or 2 (second);
     # days are 5 distinct weekday numbers, Monday=0 .. Sunday=6.
     preferred_shift: Mapped[int | None] = mapped_column(nullable=True)

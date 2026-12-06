@@ -63,6 +63,7 @@ def update_user(user_id: int, data: UserUpdate, db: Session = Depends(get_db), m
         user.name = data.name
     if data.password is not None:
         user.hashed_password = hash_password(data.password)
+        user.token_version += 1  # a reset signs the user out everywhere
     if data.role is not None:
         user.role = data.role
     if data.is_active is not None:
