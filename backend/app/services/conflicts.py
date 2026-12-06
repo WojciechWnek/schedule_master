@@ -1,3 +1,4 @@
+from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
@@ -79,8 +80,11 @@ def _limit_warnings(others: list[Span], start: datetime, end: datetime) -> list[
     return warnings
 
 
-def _load_spans(db: Session, employee_ids: set[int], lo: datetime, hi: datetime) -> list[Shift]:
-    return list(db.scalars(select(Shift).where(Shift.employee_id.in_(employee_ids), Shift.start < hi, Shift.end > lo)))
+def _load_spans(db: Session, employee_ids: set[int], lo: datetime, hi: datetime, published_only: bool = False) -> list[Shift]:
+    stmt = select(Shift).where(Shift.employee_id.in_(employee_ids), Shift.start < hi, Shift.end > lo)
+    if published_only:
+        stmt = stmt.where(Shift.published.is_(True))
+    return list(db.scalars(stmt))
 
 
 def _week_bounds(start: datetime, end: datetime) -> tuple[datetime, datetime]:
@@ -96,16 +100,54 @@ def hour_warnings(db: Session, employee_id: int, start: datetime, end: datetime,
     return _limit_warnings(others, start, end)
 
 
-def warnings_for_shifts(db: Session, shifts: list[Shift]) -> dict[int, list[str]]:
-    """Hour-limit warnings for saved shifts (shift id -> warnings), using one query for all of them."""
+def warnings_for_shifts(db: Session, shifts: list[Shift], published_only: bool = False) -> dict[int, list[str]]:
+    """Hour-limit warnings for saved shifts (shift id -> warnings), using one query for all of them.
+
+    published_only: ignore draft shifts, so a viewer who can't see drafts can't learn about them from the totals.
+    """
     if not shifts:
         return {}
     bounds = [_week_bounds(s.start, s.end) for s in shifts]
     by_emp: dict[int, list[Shift]] = {}
-    for s in _load_spans(db, {s.employee_id for s in shifts}, min(b[0] for b in bounds), max(b[1] for b in bounds)):
+    for s in _load_spans(db, {s.employee_id for s in shifts}, min(b[0] for b in bounds), max(b[1] for b in bounds), published_only):
         by_emp.setdefault(s.employee_id, []).append(s)
     return {
         s.id: _limit_warnings(
             [(_utc(o.start), _utc(o.end)) for o in by_emp.get(s.employee_id, []) if o.id != s.id], s.start, s.end)
         for s in shifts
     }
+
+
+class Roster:
+    """The shifts that exist (and those we add) as UTC spans, in memory."""
+
+    def __init__(self, shifts: list[Shift]):
+        self.by_employee: dict[int, list[Span]] = defaultdict(list)
+        self.everyone: list[Span] = []
+        for s in shifts:
+            self.add(s.employee_id, _utc(s.start), _utc(s.end))
+
+    def add(self, employee_id: int, start: datetime, end: datetime) -> None:
+        self.by_employee[employee_id].append((start, end))
+        self.everyone.append((start, end))
+
+    def overlaps(self, employee_id: int, start: datetime, end: datetime) -> bool:
+        """Adjacent shifts do not overlap."""
+        return any(a < end and b > start for a, b in self.by_employee[employee_id])
+
+    def warnings(self, employee_id: int, start: datetime, end: datetime) -> list[str]:
+        return _limit_warnings(self.by_employee[employee_id], start, end)
+
+    def hours(self, employee_id: int, lo: datetime, hi: datetime) -> float:
+        return _span_hours(self.by_employee[employee_id], lo, hi)
+
+    def covered(self, start: datetime, end: datetime) -> bool:
+        """True if the union of everyone's shifts covers [start, end) with no gap."""
+        cur = start
+        for a, b in sorted(sp for sp in self.everyone if sp[0] < end and sp[1] > start):
+            if a > cur:
+                return False
+            cur = max(cur, b)
+            if cur >= end:
+                return True
+        return cur >= end

@@ -54,6 +54,7 @@ def test_update_ignores_self_and_validation(client, manager):
 def test_employee_sees_only_own_shifts(client, manager, employee):
     client.post("/shifts", json=shift(2, D + "08:00:00Z", D + "16:00:00Z"), headers=manager)
     client.post("/shifts", json=shift(3, D + "08:00:00Z", D + "16:00:00Z"), headers=manager)
+    client.post("/shifts/publish-week", json={"week_start": "2030-01-07T00:00:00Z"}, headers=manager)  # shifts start as drafts
     q = {"from": "2030-01-01T00:00:00Z", "to": "2030-02-01T00:00:00Z"}
     assert len(client.get("/shifts", params=q, headers=manager).json()) == 2
     own = client.get("/shifts", params=q, headers=employee).json()

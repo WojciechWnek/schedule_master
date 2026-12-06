@@ -83,6 +83,23 @@ class UserUpdate(BaseModel):
     is_active: bool | None = None
 
 
+class ProfileUpdate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+
+    @field_validator("name")
+    @classmethod
+    def _strip(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("name can't be blank")
+        return v
+
+
+class PasswordChange(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: Password
+
+
 class Token(BaseModel):
     access_token: str
     token_type: str = "bearer"
@@ -116,6 +133,7 @@ class ShiftOut(BaseModel):
     start: datetime
     end: datetime
     position: str
+    published: bool = False  # drafts are visible to managers only
     warnings: list[str] = []
 
     @field_validator("start", "end")
@@ -149,3 +167,48 @@ class AutoScheduleOut(BaseModel):
     created: list[ShiftOut]
     skipped: list[str] = Field(default=[], description="Shifts not created, with the reason")
     uncovered: list[str] = Field(default=[], description="Coverage mode: shifts nobody could be found for")
+
+
+def _monday_with_offset(v: datetime) -> datetime:
+    if v.tzinfo is None:
+        raise ValueError("must include a timezone offset")
+    if v.weekday() != 0:
+        raise ValueError("must be a Monday")
+    return v
+
+
+WeekStart = Annotated[datetime, AfterValidator(_monday_with_offset)]
+
+
+class CopyWeekIn(BaseModel):
+    """Copy the shifts that START in one week to another, keeping each shift's wall-clock time (and notes)."""
+    from_week_start: WeekStart = Field(description="Monday 00:00 of the source week, with a timezone offset")
+    to_week_start: WeekStart = Field(description="Monday 00:00 of the target week, with a timezone offset")
+
+    @model_validator(mode="after")
+    def check_different(self):
+        if self.from_week_start == self.to_week_start:
+            raise ValueError("source and target week must differ")
+        return self
+
+
+class CopyWeekOut(BaseModel):
+    created: list[ShiftOut]
+    skipped: list[str] = Field(default=[], description="Shifts not copied, with the reason")
+
+
+class ClearWeekIn(BaseModel):
+    week_start: WeekStart = Field(description="Monday 00:00 of the week to clear, with a timezone offset")
+
+
+class ClearWeekOut(BaseModel):
+    deleted: int
+
+
+class PublishWeekIn(BaseModel):
+    week_start: WeekStart = Field(description="Monday 00:00 of the week, with a timezone offset")
+    published: bool = Field(default=True, description="false takes the week's shifts back to draft")
+
+
+class PublishWeekOut(BaseModel):
+    changed: int

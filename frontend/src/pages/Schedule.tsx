@@ -35,10 +35,39 @@ export default function Schedule() {
     onSuccess: (r) => { setResult(r); setAutoError(""); qc.invalidateQueries({ queryKey: ["shifts"] }); },
     onError: (e: Error) => { setResult(null); setAutoError(e.message); },
   });
+  // Result of the last "copy previous week" / "clear week", shown until dismissed or the week changes.
+  const [report, setReport] = useState<{ title: string; skipped: string[] } | null>(null);
+  const copy = useMutation({
+    mutationFn: () => api.copyWeek(addDays(weekStart, -7), weekStart),
+    onSuccess: (r) => {
+      setReport({ title: r.created.length || r.skipped.length ? `Copied ${r.created.length} shift(s) from the previous week as drafts. Publish the week when it's ready for employees.` : "The previous week has no shifts to copy.", skipped: r.skipped });
+      qc.invalidateQueries({ queryKey: ["shifts"] });
+    },
+    onError: (e: Error) => setReport({ title: `Couldn't copy: ${e.message}`, skipped: [] }),
+  });
+  const clear = useMutation({
+    mutationFn: () => api.clearWeek(weekStart),
+    onSuccess: (r) => { setReport({ title: `Deleted ${r.deleted} shift(s).`, skipped: [] }); qc.invalidateQueries({ queryKey: ["shifts"] }); },
+    onError: (e: Error) => setReport({ title: `Couldn't clear the week: ${e.message}`, skipped: [] }),
+  });
+  const publish = useMutation({
+    mutationFn: (published: boolean) => api.publishWeek(weekStart, published),
+    onSuccess: (r, published) => {
+      setReport({ title: published ? `Published ${r.changed} shift(s). Employees can see them now.` : `Moved ${r.changed} shift(s) back to draft. Employees can't see them.`, skipped: [] });
+      qc.invalidateQueries({ queryKey: ["shifts"] });
+    },
+    onError: (e: Error) => setReport({ title: `Couldn't update the week: ${e.message}`, skipped: [] }),
+  });
+  const [exportError, setExportError] = useState("");
+  const exportWeek = useMutation({
+    mutationFn: (kind: "csv" | "ics") => api.exportShifts(kind, weekStart, addDays(weekStart, 7)),
+    onMutate: () => setExportError(""),
+    onError: (e: Error) => setExportError(e.message),
+  });
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart]);
   const weekEnd = addDays(weekStart, 7);
   // Switching weeks clears the previous week's auto-schedule report, which no longer describes what's on screen.
-  const goToWeek = (d: Date) => { setWeekStart(d); setResult(null); setAutoError(""); };
+  const goToWeek = (d: Date) => { setWeekStart(d); setResult(null); setAutoError(""); setReport(null); };
 
   const usersQ = useQuery({ queryKey: ["users"], queryFn: api.users });
   const shiftsQ = useQuery({
@@ -49,6 +78,11 @@ export default function Schedule() {
   const users = usersQ.data ?? [];
   const shifts = useMemo(() => shiftsQ.data ?? [], [shiftsQ.data]);
   const loadError = usersQ.error ?? shiftsQ.error;
+  // "Clear week" removes shifts that START in the week (same rule the server uses), so that's the number to confirm.
+  const startingThis = shifts.filter((s) => +new Date(s.start) >= +weekStart && +new Date(s.start) < +weekEnd);
+  const startingThisWeek = startingThis.length;
+  const drafts = startingThis.filter((s) => !s.published).length; // only managers receive drafts from the API
+  const weekBusy = shiftsQ.isPlaceholderData || copy.isPending || clear.isPending || publish.isPending;
   const rows: User[] = users.filter((u) => u.is_active || shifts.some((s) => s.employee_id === u.id));
 
   // Group once per data/week change instead of re-filtering every cell on every render.
@@ -65,12 +99,36 @@ export default function Schedule() {
         <button onClick={() => goToWeek(addDays(weekStart, 7))} aria-label="Next week">→</button>
         <h2 aria-live="polite">{days[0].toLocaleDateString([], { day: "numeric", month: "short" })} – {days[6].toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })}</h2>
         {(shiftsQ.isFetching || usersQ.isFetching) && <span className="note" role="status">Loading…</span>}
-        {isManager && <button className="primary" style={{ marginLeft: "auto" }} aria-expanded={autoOpen} onClick={() => { setAutoOpen(!autoOpen); setResult(null); setAutoError(""); }}>Auto-schedule</button>}
+        <div className="actions" style={{ marginLeft: isManager ? undefined : "auto" }} role="group" aria-label="Export this week">
+          <button disabled={exportWeek.isPending} onClick={() => exportWeek.mutate("csv")}>Export CSV</button>
+          <button disabled={exportWeek.isPending} onClick={() => exportWeek.mutate("ics")}>Add to calendar (.ics)</button>
+        </div>
+        {isManager && (
+          <div className="actions" style={{ marginLeft: "auto" }}>
+            {drafts > 0
+              ? <button className="primary" disabled={weekBusy} onClick={() => { setReport(null); publish.mutate(true); }}>{publish.isPending ? "Publishing…" : `Publish ${drafts} draft shift${drafts === 1 ? "" : "s"}`}</button>
+              : startingThisWeek > 0 && <button disabled={weekBusy} onClick={() => { if (confirm(`Take all ${startingThisWeek} shift(s) that start this week back to draft? Employees will stop seeing them.`)) { setReport(null); publish.mutate(false); } }}>{publish.isPending ? "Updating…" : "Unpublish week"}</button>}
+            <button disabled={weekBusy} onClick={() => { setReport(null); copy.mutate(); }}>{copy.isPending ? "Copying…" : "Copy previous week"}</button>
+            <button className="danger" disabled={weekBusy || startingThisWeek === 0}
+                    onClick={() => { if (confirm(`Delete all ${startingThisWeek} shift(s) that start this week? This cannot be undone.`)) { setReport(null); clear.mutate(); } }}>
+              {clear.isPending ? "Clearing…" : "Clear week"}
+            </button>
+            <button className="primary" aria-expanded={autoOpen} onClick={() => { setAutoOpen(!autoOpen); setResult(null); setAutoError(""); }}>Auto-schedule</button>
+          </div>
+        )}
       </div>
+      {exportError && <p className="error" role="alert">Couldn't export: {exportError}</p>}
       {loadError && (
         <div className="card load-error" role="alert">
           <p className="error">Couldn't load the schedule: {loadError.message}</p>
           <button onClick={() => { void usersQ.refetch(); void shiftsQ.refetch(); }}>Try again</button>
+        </div>
+      )}
+      {report && (
+        <div className="card" role="status">
+          <p>{report.title}</p>
+          {report.skipped.length > 0 && <><strong>Skipped:</strong><ul>{report.skipped.map((m) => <li key={m}>{m}</li>)}</ul></>}
+          <button onClick={() => setReport(null)}>Dismiss</button>
         </div>
       )}
       {isManager && autoOpen && (
@@ -89,7 +147,7 @@ export default function Schedule() {
           {autoError && <p className="error" role="alert">{autoError}</p>}
           {result && (
             <div>
-              <p>Created {result.created.length} shift(s).</p>
+              <p>Created {result.created.length} shift(s) as drafts. Publish the week when it's ready for employees.</p>
               {result.uncovered.length > 0 && <><strong>Not covered:</strong><ul>{result.uncovered.map((m) => <li key={m}>{m}</li>)}</ul></>}
               {result.skipped.length > 0 && <><strong>Skipped:</strong><ul>{result.skipped.map((m) => <li key={m}>{m}</li>)}</ul></>}
             </div>
@@ -123,12 +181,13 @@ export default function Schedule() {
                       const label = `${u.name}, ${longDay(d)}, ${hm(s.start)} to ${hm(s.end)}${s.position ? `, ${s.position}` : ""}`;
                       const open = () => openShift(u, seg);
                       return (
-                        <div key={`${s.id}-${di}`} className={"shift" + (warnings.length ? " flagged" : "")} title={[s.position, ...warnings].filter(Boolean).join("\n")}
-                             {...(isManager ? { role: "button", tabIndex: 0, "aria-label": `Edit shift: ${label}`, onKeyDown: onActivate(open) } : {})}
+                        <div key={`${s.id}-${di}`} className={"shift" + (warnings.length ? " flagged" : "") + (isManager && !s.published ? " draft" : "")} title={[s.position, ...warnings].filter(Boolean).join("\n")}
+                             {...(isManager ? { role: "button", tabIndex: 0, "aria-label": `Edit shift: ${label}${s.published ? "" : ", draft, not visible to employees"}`, onKeyDown: onActivate(open) } : {})}
                              onClick={(e) => { e.stopPropagation(); if (isManager) open(); }}>
                           {hm(s.start)}–{hm(s.end)}
                           {(seg.fromPrev || seg.toNext) && <small>{seg.fromPrev ? "from previous day" : "continues next day"}</small>}
                           {s.position && <small>{s.position}</small>}
+                          {isManager && !s.published && <small className="draft-tag">Draft</small>}
                           {warnings.length > 0 && <span className="sr-only">Warnings: {warnings.join(". ")}</span>}
                           <span className="track" aria-hidden="true"><i style={{ left: `${dayFrac(seg.start, d) * 100}%`, width: `${Math.max(2, dayFrac(seg.end, seg.start) * 100)}%` }} /></span>
                         </div>

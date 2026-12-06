@@ -1,7 +1,7 @@
 import enum
 from datetime import datetime
 
-from sqlalchemy import JSON, CheckConstraint, DateTime, Enum, ForeignKey, Index, String
+from sqlalchemy import JSON, CheckConstraint, DateTime, Enum, ForeignKey, Index, String, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -29,6 +29,8 @@ class User(Base):
     hashed_password: Mapped[str] = mapped_column(String(255))
     role: Mapped[Role] = mapped_column(Enum(Role, name="role"), default=Role.employee)
     is_active: Mapped[bool] = mapped_column(default=True)
+    # Carried in every JWT; bumped when the password changes or is reset, which signs the user out everywhere else.
+    token_version: Mapped[int] = mapped_column(default=0, server_default="0")
     # Scheduling preferences (null = not set). Shift is 1 (first) or 2 (second);
     # days are 5 distinct weekday numbers, Monday=0 .. Sunday=6.
     preferred_shift: Mapped[int | None] = mapped_column(nullable=True)
@@ -53,6 +55,9 @@ class Shift(Base):
     start: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     end: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     position: Mapped[str] = mapped_column(String(120), default="")
+    # Employees only see published shifts. Shifts that existed when the column was added are published (server
+    # default); every shift created afterwards starts as a draft until a manager publishes its week.
+    published: Mapped[bool] = mapped_column(default=False, server_default=true())
     created_by: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
 

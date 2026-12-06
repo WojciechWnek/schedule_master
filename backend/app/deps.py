@@ -10,9 +10,10 @@ oauth2 = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
 
 def current_user(token: str = Depends(oauth2), db: Session = Depends(get_db)) -> User:
-    user_id = decode_access_token(token)
-    user = db.get(User, user_id) if user_id else None
-    if not user or not user.is_active:
+    claims = decode_access_token(token)
+    user = db.get(User, claims[0]) if claims else None
+    # A token from before the last password change/reset carries an older version and is rejected.
+    if not user or not user.is_active or user.token_version != claims[1]:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid credentials")
     return user
 
