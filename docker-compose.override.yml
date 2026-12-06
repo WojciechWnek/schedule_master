@@ -1,0 +1,18 @@
+# Development overrides, loaded automatically by `docker compose up --build`:
+# backend auto-reloads on edits to backend/app, frontend runs the Vite dev server with hot reload.
+# (Ignored when you run `docker compose -f docker-compose.yml ...`.)
+services:
+  backend:
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+    volumes:
+      - ./backend/app:/srv/app
+
+  frontend:
+    build:
+      target: dev
+    environment:
+      VITE_API_URL: ${VITE_API_URL:-http://localhost:8000}
+    volumes:
+      - ./frontend/src:/app/src
+    healthcheck:
+      disable: true

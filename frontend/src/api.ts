@@ -1,3 +1,5 @@
+import { toOffsetISO } from "./dates";
+
 const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
 export type Role = "manager" | "employee";
@@ -9,28 +11,26 @@ export interface ShiftInput { employee_id: number; start: string; end: string; p
 export type ScheduleMode = "preferences" | "coverage";
 export interface AutoScheduleResult { mode: ScheduleMode; created: Shift[]; skipped: string[]; uncovered: string[] }
 
-/** Local wall-clock time with its UTC offset (e.g. 2030-01-07T00:00:00+01:00); toISOString() would drop the offset. */
-export function toOffsetISO(d: Date): string {
-  const p = (n: number) => String(n).padStart(2, "0");
-  const off = -d.getTimezoneOffset();
-  const abs = Math.abs(off);
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}` +
-    `${off >= 0 ? "+" : "-"}${p(Math.floor(abs / 60))}:${p(abs % 60)}`;
-}
-
 export class ApiError extends Error {
   constructor(public status: number, message: string, public detail?: unknown) { super(message); }
 }
 
+// The token is a tiny external store (React reads it with useSyncExternalStore in auth.tsx), so signing in or out
+// here, on a 401, or in another browser tab all update the UI the same way.
 let token: string | null = localStorage.getItem("token");
+const listeners = new Set<() => void>();
+const notify = () => listeners.forEach((fn) => fn());
 export const getToken = () => token;
+export const subscribeToken = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
 export function setToken(t: string | null) {
   token = t;
   if (t) localStorage.setItem("token", t); else localStorage.removeItem("token");
+  notify();
 }
-
-let onUnauthorized: (() => void) | null = null;
-export const setUnauthorizedHandler = (fn: (() => void) | null) => { onUnauthorized = fn; };
+// Another tab signed in, out, or switched account (the event never fires in the tab that made the change).
+window.addEventListener("storage", (e) => {
+  if (e.key === "token" || e.key === null) { token = localStorage.getItem("token"); notify(); }
+});
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
@@ -42,7 +42,6 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (res.status === 401 && token && path !== "/auth/login") {
     // The saved token expired or its user was deactivated: drop it so the app falls back to the sign-in flow.
     setToken(null);
-    onUnauthorized?.();
   }
   if (!res.ok) {
     const d = data?.detail;

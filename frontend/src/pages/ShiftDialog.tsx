@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { FormEvent, useState } from "react";
+import { FormEvent, useRef, useState } from "react";
 import { api, ApiError, Shift, User } from "../api";
+import { useDialog } from "../useDialog";
 
 export interface DialogState { employeeId: number; date: Date; shift?: Shift }
 
@@ -17,6 +18,8 @@ export default function ShiftDialog({ state, users, onClose }: { state: DialogSt
   const [position, setPosition] = useState(shift?.position ?? "");
   const [error, setError] = useState("");
   const [warnings, setWarnings] = useState<string[]>([]);
+  const dialogRef = useRef<HTMLFormElement & HTMLDivElement>(null);
+  useDialog(dialogRef, onClose, warnings.length > 0);
 
   const done = (s?: Shift) => {
     qc.invalidateQueries({ queryKey: ["shifts"] });
@@ -26,7 +29,7 @@ export default function ShiftDialog({ state, users, onClose }: { state: DialogSt
     const err = e as ApiError;
     const c = (err.detail as { conflicting_shift?: Shift } | undefined)?.conflicting_shift;
     setError(c
-      ? `${err.message}: ${new Date(c.start).toLocaleString()} – ${new Date(c.end).toLocaleTimeString()}`
+      ? `${err.message}: ${new Date(c.start).toLocaleString()} – ${new Date(c.end).toLocaleString()}`
       : err.message);
   };
 
@@ -39,13 +42,14 @@ export default function ShiftDialog({ state, users, onClose }: { state: DialogSt
     onError,
   });
   const remove = useMutation({ mutationFn: () => api.deleteShift(shift!.id), onSuccess: () => done(), onError });
+  const busy = save.isPending || remove.isPending;
 
   const submit = (e: FormEvent) => { e.preventDefault(); setError(""); save.mutate(); };
 
   if (warnings.length) {
     return (
-      <div className="backdrop"><div className="dialog" role="alertdialog" aria-modal="true">
-        <h3>Shift saved, with warnings</h3>
+      <div className="backdrop"><div className="dialog" role="alertdialog" aria-modal="true" aria-labelledby="shift-dialog-title" ref={dialogRef}>
+        <h3 id="shift-dialog-title">Shift saved, with warnings</h3>
         <ul>{warnings.map((w) => <li key={w} className="warn">{w}</li>)}</ul>
         <div className="actions"><button className="primary" onClick={onClose}>Close</button></div>
       </div></div>
@@ -54,8 +58,8 @@ export default function ShiftDialog({ state, users, onClose }: { state: DialogSt
 
   return (
     <div className="backdrop" onClick={onClose}>
-      <form className="dialog" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
-        <h3>{shift ? "Edit shift" : "New shift"}</h3>
+      <form className="dialog" role="dialog" aria-modal="true" aria-labelledby="shift-dialog-title" ref={dialogRef} onClick={(e) => e.stopPropagation()} onSubmit={submit}>
+        <h3 id="shift-dialog-title">{shift ? "Edit shift" : "New shift"}</h3>
         <label>Employee
           <select value={employeeId} onChange={(e) => setEmployeeId(+e.target.value)}>
             {users.map((u) => <option key={u.id} value={u.id}>{u.name}{u.is_active ? "" : " (inactive)"}</option>)}
@@ -66,10 +70,10 @@ export default function ShiftDialog({ state, users, onClose }: { state: DialogSt
         <label>Position or note<input value={position} maxLength={120} onChange={(e) => setPosition(e.target.value)} /></label>
         {error && <p className="error" role="alert">{error}</p>}
         <div className="actions">
-          {shift && <button type="button" className="danger" onClick={() => remove.mutate()}>Delete</button>}
+          {shift && <button type="button" className="danger" disabled={busy} onClick={() => remove.mutate()}>{remove.isPending ? "Deleting…" : "Delete"}</button>}
           <span className="spacer" />
           <button type="button" onClick={onClose}>Cancel</button>
-          <button className="primary" disabled={save.isPending}>Save</button>
+          <button className="primary" disabled={busy}>{save.isPending ? "Saving…" : "Save"}</button>
         </div>
       </form>
     </div>

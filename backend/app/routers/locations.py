@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
@@ -11,8 +11,8 @@ router = APIRouter(prefix="/locations", tags=["locations"])
 
 
 @router.get("", response_model=list[LocationOut], dependencies=[Depends(current_user)])
-def list_locations(db: Session = Depends(get_db)):
-    return db.scalars(select(Location).order_by(Location.name)).all()
+def list_locations(limit: int = Query(500, ge=1, le=500), offset: int = Query(0, ge=0), db: Session = Depends(get_db)):
+    return db.scalars(select(Location).order_by(Location.name, Location.id).limit(limit).offset(offset)).all()
 
 
 def _check_unique(db: Session, name: str, exclude_id: int | None = None) -> None:

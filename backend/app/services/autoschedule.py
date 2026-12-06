@@ -3,7 +3,7 @@
 Shift 1 / shift 2 map to fixed hours (see Settings). Existing shifts are never changed.
 Callers own the transaction: this only adds + flushes, the router commits.
 """
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -21,7 +21,7 @@ def _window(week_start: datetime, day: int, shift: int) -> tuple[datetime, datet
     a, b = {1: (settings.shift1_start_hour, settings.shift1_end_hour),
             2: (settings.shift2_start_hour, settings.shift2_end_hour)}[shift]
     midnight = (week_start + timedelta(days=day)).replace(hour=0, minute=0, second=0, microsecond=0)
-    return (midnight + timedelta(hours=a)).astimezone(timezone.utc), (midnight + timedelta(hours=b)).astimezone(timezone.utc)
+    return (midnight + timedelta(hours=a)).astimezone(UTC), (midnight + timedelta(hours=b)).astimezone(UTC)
 
 
 def _is_covered(db: Session, start: datetime, end: datetime) -> bool:
@@ -70,8 +70,8 @@ def auto_schedule(db: Session, week_start: datetime, mode: ScheduleMode, manager
 
     # Phase 2 (coverage only): make sure every shift of every day has someone on it.
     if mode == ScheduleMode.coverage:
-        week_lo = week_start.astimezone(timezone.utc)
-        week_hi = (week_start + timedelta(days=7)).astimezone(timezone.utc)
+        week_lo = week_start.astimezone(UTC)
+        week_hi = (week_start + timedelta(days=7)).astimezone(UTC)
         for day in range(7):
             for shift_no in (1, 2):
                 start, end = _window(week_start, day, shift_no)

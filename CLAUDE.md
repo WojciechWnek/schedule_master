@@ -3,8 +3,10 @@
 Shift scheduling web app. Managers build weekly schedules; employees view their own shifts.
 
 ## Commands
-- Full stack: `docker compose up --build` → app :5173, API :8000 (`/docs`)
-- Backend tests: `cd backend && pytest` (in-memory SQLite, no DB needed)
+- Full stack (dev, with hot reload): `docker compose up --build` → app :5173, API :8000 (`/docs`). Production-like (nginx, no reload, non-root, `migrate` one-shot, healthchecks): `docker compose -f docker-compose.yml up --build -d` (skips `docker-compose.override.yml`).
+- Backend tests: `cd backend && pip install -r requirements-dev.txt && pytest` (in-memory SQLite, no DB needed). With `TEST_DATABASE_URL` set to a Postgres URL whose database name ends in `_test` (it is wiped), `tests/test_postgres.py` also runs: migrations, `alembic check`, the shift overlap/`end > start` constraints and a concurrency test.
+- Lint: `cd backend && ruff check .`. Frontend tests: `cd frontend && npm test` (Vitest, pure helpers in `src/dates.ts`).
+- CI (`.github/workflows/ci.yml`): backend job against a Postgres 16 service (ruff + pytest), frontend job (`npm ci`, tests, build).
 - Migrations: `cd backend && alembic upgrade head`; seed manager: `python -m app.seed`
 - Frontend: `cd frontend && npm install && npm run dev`; typecheck+build: `npm run build`
 - Local run without Docker: set `DATABASE_URL=sqlite:///some.db` for the backend.
@@ -17,7 +19,7 @@ Shift scheduling web app. Managers build weekly schedules; employees view their 
 - Add a pytest case in `backend/tests/test_api.py` for any new endpoint or conflict rule.
 
 ## Gotchas
-- Local Python 3.15 has no `psycopg[binary]` wheel; Docker uses Python 3.12. Install requirements without psycopg for local tests.
+- Local Python 3.15 has no `psycopg[binary]` wheel; Docker uses Python 3.12. Install `requirements-dev.txt` minus the psycopg line for local tests.
 - The seeded manager password (`SEED_MANAGER_PASSWORD`) and `SECRET_KEY` in `.env` must be changed outside local dev.
 - Migrations verified on Postgres 16 (upgrade, downgrade, re-upgrade; `alembic check` shows no drift). The API has not been exercised by hand against Postgres through `docker compose up`.
 

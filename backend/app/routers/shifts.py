@@ -1,9 +1,11 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from ..config import settings
 from ..db import get_db
 from ..deps import current_user, require_manager
 from ..models import Role, Shift, User
@@ -24,6 +26,17 @@ def _conflict(other: Shift) -> HTTPException:
     )
 
 
+def _commit(db: Session, employee_id: int, start: datetime, end: datetime, exclude_id: int | None = None) -> None:
+    """Commit, turning a database-level overlap rejection (a concurrent request won the race) into a 409."""
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        if other := find_overlap(db, employee_id, start, end, exclude_id=exclude_id):
+            raise _conflict(other) from None
+        raise
+
+
 def _check_employee(db: Session, employee_id: int) -> None:
     emp = db.get(User, employee_id)
     if not emp or not emp.is_active:
@@ -40,6 +53,8 @@ def list_shifts(
 ):
     if from_.tzinfo is None or to.tzinfo is None:
         raise HTTPException(422, "from/to must include a timezone offset")
+    if to - from_ > timedelta(days=settings.max_shift_query_days):
+        raise HTTPException(422, f"from/to window may not exceed {settings.max_shift_query_days} days")
     stmt = select(Shift).where(Shift.start < to, Shift.end > from_).order_by(Shift.start)
     if user.role != Role.manager:
         stmt = stmt.where(Shift.employee_id == user.id)
@@ -63,7 +78,7 @@ def create_shift(data: ShiftIn, db: Session = Depends(get_db), me: User = Depend
     warnings = hour_warnings(db, data.employee_id, data.start, data.end)
     shift = Shift(**data.model_dump(), created_by=me.id)
     db.add(shift)
-    db.commit()
+    _commit(db, data.employee_id, data.start, data.end)
     out = ShiftOut.model_validate(shift)
     out.warnings = warnings
     return out
@@ -72,7 +87,11 @@ def create_shift(data: ShiftIn, db: Session = Depends(get_db), me: User = Depend
 @router.post("/auto-schedule", response_model=AutoScheduleOut)
 def auto_schedule_week(data: AutoScheduleIn, db: Session = Depends(get_db), me: User = Depends(require_manager)):
     created, skipped, uncovered = auto_schedule(db, data.week_start, data.mode, me.id)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:  # a concurrent request booked one of these slots first; nothing was saved
+        db.rollback()
+        raise HTTPException(409, "Schedule changed while auto-scheduling; please retry") from None
     outs = []
     for sh in created:
         o = ShiftOut.model_validate(sh)
@@ -92,7 +111,7 @@ def update_shift(shift_id: int, data: ShiftIn, db: Session = Depends(get_db)):
     warnings = hour_warnings(db, data.employee_id, data.start, data.end, exclude_id=shift_id)
     for k, v in data.model_dump().items():
         setattr(shift, k, v)
-    db.commit()
+    _commit(db, data.employee_id, data.start, data.end, exclude_id=shift_id)
     out = ShiftOut.model_validate(shift)
     out.warnings = warnings
     return out

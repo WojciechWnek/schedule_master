@@ -1,40 +1,69 @@
+# Production-like stack. For local development, plain `docker compose up --build` also loads
+# docker-compose.override.yml (hot reload, source mounts). To run this file alone:
+#   docker compose -f docker-compose.yml up --build -d
 services:
   db:
     image: postgres:16
+    restart: unless-stopped
     environment:
-      POSTGRES_USER: schedule
-      POSTGRES_PASSWORD: schedule
-      POSTGRES_DB: schedule
+      POSTGRES_USER: ${POSTGRES_USER:-schedule}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-schedule}
+      POSTGRES_DB: ${POSTGRES_DB:-schedule}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U schedule"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 3s
       retries: 20
 
-  backend:
+  # One-shot: apply migrations and seed, then exit. Runs once per `up`, not once per backend replica.
+  migrate:
     build: ./backend
     env_file: .env
-    environment:
-      DATABASE_URL: postgresql+psycopg://schedule:schedule@db:5432/schedule
+    environment: &db-env
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-schedule}:${POSTGRES_PASSWORD:-schedule}@db:5432/${POSTGRES_DB:-schedule}
+    command: ["sh", "-c", "alembic upgrade head && python -m app.seed"]
     depends_on:
       db:
         condition: service_healthy
+    restart: "no"
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    env_file: .env
+    environment: *db-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     ports:
       - "8000:8000"
-    volumes:
-      - ./backend/app:/srv/app
+    healthcheck:
+      # the slim image has no curl; /health also checks the database
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
   frontend:
-    build: ./frontend
-    environment:
-      VITE_API_URL: http://localhost:8000
+    build:
+      context: ./frontend
+      target: prod
+      args:
+        # Baked into the JS bundle: the address the *browser* uses to reach the API.
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:8000}
+    restart: unless-stopped
     ports:
       - "5173:5173"
-    volumes:
-      - ./frontend/src:/app/src
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:5173/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
 volumes:
   pgdata:

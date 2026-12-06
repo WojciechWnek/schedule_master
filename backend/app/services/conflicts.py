@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -16,7 +16,7 @@ def find_overlap(db: Session, employee_id: int, start: datetime, end: datetime, 
 
 
 def _aware(d: datetime) -> datetime:
-    return d.replace(tzinfo=timezone.utc) if d.tzinfo is None else d
+    return d.replace(tzinfo=UTC) if d.tzinfo is None else d
 
 
 def _hours_in_window(db: Session, employee_id: int, lo: datetime, hi: datetime, exclude_id: int | None) -> float:
@@ -35,7 +35,7 @@ _DAY, _WEEK = timedelta(days=1), timedelta(days=7)
 
 
 def _utc(d: datetime) -> datetime:
-    return _aware(d).astimezone(timezone.utc)
+    return _aware(d).astimezone(UTC)
 
 
 def _span_hours(spans: list[Span], lo: datetime, hi: datetime) -> float:

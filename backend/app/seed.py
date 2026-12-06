@@ -25,6 +25,9 @@ def main() -> None:
             db.add(User(email=manager_email, name="Manager",
                         hashed_password=hash_password(settings.seed_manager_password), role=Role.manager))
             print(f"Seeded manager {manager_email}")
+        if not settings.seed_demo_data:
+            db.commit()
+            return
         for loc in DEMO_LOCATIONS:
             if not db.scalar(select(Location).where(Location.name == loc)):
                 db.add(Location(name=loc))

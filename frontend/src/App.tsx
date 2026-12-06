@@ -17,13 +17,26 @@ function Protected({ children, manager }: { children: ReactNode; manager?: boole
 }
 
 export default function App() {
-  const { user, loading, logout } = useAuth();
+  const { user, loading, error, retry, logout } = useAuth();
+  if (error) {
+    // A session is stored but the server couldn't say who it belongs to (offline or a server error). Falling
+    // through to the landing page would look like being signed out, so say what happened instead.
+    return (
+      <main>
+        <div className="card load-error" role="alert">
+          <h1>Can't reach the server</h1>
+          <p className="error">{error.message}</p>
+          <div className="actions"><button className="primary" onClick={retry}>Try again</button><button onClick={logout}>Sign out</button></div>
+        </div>
+      </main>
+    );
+  }
   return (
     <>
       {user && (
         <header className="topbar">
           <strong className="brand">Schedule Master</strong>
-          <nav>
+          <nav aria-label="Main">
             <NavLink to="/" end>Schedule</NavLink>
             <NavLink to="/preferences">My preferences</NavLink>
             {user.role === "manager" && <NavLink to="/employees">Employees</NavLink>}

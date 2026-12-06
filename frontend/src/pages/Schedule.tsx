@@ -1,19 +1,19 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
-import { api, AutoScheduleResult, ScheduleMode, Shift, User } from "../api";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { KeyboardEvent, useMemo, useState } from "react";
+import { api, AutoScheduleResult, ScheduleMode, User } from "../api";
 import { useAuth } from "../auth";
+import { addDays, sameDay, startOfWeek } from "../dates";
+import { hoursInWeek, Segment, segmentKey, segmentsByCell } from "../schedule";
 import ShiftDialog, { DialogState } from "./ShiftDialog";
 
-
-function startOfWeek(d: Date) {
-  const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); // Monday
-  return x;
-}
-const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
-const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
-const dayFrac = (iso: string) => { const d = new Date(iso); return (d.getHours() * 60 + d.getMinutes()) / 1440; };
-const hm = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const DAY_MS = 86_400_000;
+const dayFrac = (d: Date, dayStart: Date) => (+d - +dayStart) / DAY_MS;
+const hm = (d: Date | string) => new Date(d).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const longDay = (d: Date) => d.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
+/** Enter/Space activate an element that isn't a native button. */
+const onActivate = (fn: () => void) => (e: KeyboardEvent) => {
+  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); fn(); }
+};
 
 const MODES: { value: ScheduleMode; name: string; help: string }[] = [
   { value: "preferences", name: "Follow preferences", help: "Schedules everyone exactly on their preferred shift and days." },
@@ -37,30 +37,42 @@ export default function Schedule() {
   });
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart]);
   const weekEnd = addDays(weekStart, 7);
+  // Switching weeks clears the previous week's auto-schedule report, which no longer describes what's on screen.
+  const goToWeek = (d: Date) => { setWeekStart(d); setResult(null); setAutoError(""); };
 
-  const { data: users = [] } = useQuery({ queryKey: ["users"], queryFn: api.users });
-  const { data: shifts = [], isLoading } = useQuery({
+  const usersQ = useQuery({ queryKey: ["users"], queryFn: api.users });
+  const shiftsQ = useQuery({
     queryKey: ["shifts", weekStart.toISOString()],
     queryFn: () => api.shifts(weekStart, weekEnd),
+    placeholderData: keepPreviousData, // keep showing the old week (dimmed) instead of a blank grid while the next one loads
   });
+  const users = usersQ.data ?? [];
+  const shifts = useMemo(() => shiftsQ.data ?? [], [shiftsQ.data]);
+  const loadError = usersQ.error ?? shiftsQ.error;
   const rows: User[] = users.filter((u) => u.is_active || shifts.some((s) => s.employee_id === u.id));
 
-  const cellShifts = (empId: number, day: Date): Shift[] =>
-    shifts.filter((s) => s.employee_id === empId && sameDay(new Date(s.start), day));
+  // Group once per data/week change instead of re-filtering every cell on every render.
+  const cells = useMemo(() => segmentsByCell(shifts, days), [shifts, days]);
+  const hours = useMemo(() => hoursInWeek(shifts, days), [shifts, days]);
 
-  const hours = (empId: number) =>
-    shifts.filter((s) => s.employee_id === empId).reduce((t, s) => t + (+new Date(s.end) - +new Date(s.start)) / 3_600_000, 0);
+  const openShift = (u: User, seg: Segment) => setDialog({ employeeId: u.id, date: days[seg.dayIndex], shift: seg.shift });
 
   return (
     <div>
       <div className="toolbar">
-        <button onClick={() => setWeekStart(addDays(weekStart, -7))}>←</button>
-        <button onClick={() => setWeekStart(startOfWeek(new Date()))}>Today</button>
-        <button onClick={() => setWeekStart(addDays(weekStart, 7))}>→</button>
-        <h2>{days[0].toLocaleDateString([], { day: "numeric", month: "short" })} – {days[6].toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })}</h2>
-        {isLoading && <span className="note">Loading…</span>}
-        {isManager && <button className="primary" style={{ marginLeft: "auto" }} onClick={() => { setAutoOpen(!autoOpen); setResult(null); setAutoError(""); }}>Auto-schedule</button>}
+        <button onClick={() => goToWeek(addDays(weekStart, -7))} aria-label="Previous week">←</button>
+        <button onClick={() => goToWeek(startOfWeek(new Date()))}>Today</button>
+        <button onClick={() => goToWeek(addDays(weekStart, 7))} aria-label="Next week">→</button>
+        <h2 aria-live="polite">{days[0].toLocaleDateString([], { day: "numeric", month: "short" })} – {days[6].toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })}</h2>
+        {(shiftsQ.isFetching || usersQ.isFetching) && <span className="note" role="status">Loading…</span>}
+        {isManager && <button className="primary" style={{ marginLeft: "auto" }} aria-expanded={autoOpen} onClick={() => { setAutoOpen(!autoOpen); setResult(null); setAutoError(""); }}>Auto-schedule</button>}
       </div>
+      {loadError && (
+        <div className="card load-error" role="alert">
+          <p className="error">Couldn't load the schedule: {loadError.message}</p>
+          <button onClick={() => { void usersQ.refetch(); void shiftsQ.refetch(); }}>Try again</button>
+        </div>
+      )}
       {isManager && autoOpen && (
         <div className="card">
           <h3>Auto-schedule this week</h3>
@@ -84,40 +96,52 @@ export default function Schedule() {
           )}
         </div>
       )}
-      <div className="grid-wrap">
+      <div className="grid-wrap" aria-busy={shiftsQ.isFetching} style={shiftsQ.isPlaceholderData ? { opacity: 0.55 } : undefined}>
         <table className="grid">
+          <caption className="sr-only">Weekly schedule, {days[0].toLocaleDateString()} to {days[6].toLocaleDateString()}</caption>
           <thead>
             <tr>
-              <th>Employee</th>
+              <th scope="col">Employee</th>
               {days.map((d) => (
-                <th key={+d} className={sameDay(d, new Date()) ? "today" : ""}>
+                <th scope="col" key={+d} className={sameDay(d, new Date()) ? "today" : ""}>
                   {d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })}
                 </th>
               ))}
-              <th>Hours</th>
+              <th scope="col">Hours</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((u) => (
               <tr key={u.id}>
-                <th className="rowhead">{u.name}</th>
-                {days.map((d) => (
+                <th scope="row" className="rowhead">{u.name}</th>
+                {days.map((d, di) => (
                   <td key={+d} data-label={d.toLocaleDateString([], { weekday: "long" })} className={isManager ? "clickable" : ""}
                       onClick={() => isManager && setDialog({ employeeId: u.id, date: d })}>
-                    {cellShifts(u.id, d).map((s) => (
-                      <div key={s.id} className={"shift" + (s.warnings?.length ? " flagged" : "")} title={[s.position, ...(s.warnings ?? [])].filter(Boolean).join("\n")}
-                           onClick={(e) => { e.stopPropagation(); isManager && setDialog({ employeeId: u.id, date: d, shift: s }); }}>
-                        {hm(s.start)}–{hm(s.end)}
-                        {s.position && <small>{s.position}</small>}
-                        <span className="track" aria-hidden="true"><i style={{ left: `${dayFrac(s.start) * 100}%`, width: `${Math.max(2, ((+new Date(s.end) - +new Date(s.start)) / 864000))}%` }} /></span>
-                      </div>
-                    ))}
+                    {(cells.get(segmentKey(u.id, di)) ?? []).map((seg) => {
+                      const s = seg.shift;
+                      const warnings = s.warnings ?? [];
+                      const label = `${u.name}, ${longDay(d)}, ${hm(s.start)} to ${hm(s.end)}${s.position ? `, ${s.position}` : ""}`;
+                      const open = () => openShift(u, seg);
+                      return (
+                        <div key={`${s.id}-${di}`} className={"shift" + (warnings.length ? " flagged" : "")} title={[s.position, ...warnings].filter(Boolean).join("\n")}
+                             {...(isManager ? { role: "button", tabIndex: 0, "aria-label": `Edit shift: ${label}`, onKeyDown: onActivate(open) } : {})}
+                             onClick={(e) => { e.stopPropagation(); if (isManager) open(); }}>
+                          {hm(s.start)}–{hm(s.end)}
+                          {(seg.fromPrev || seg.toNext) && <small>{seg.fromPrev ? "from previous day" : "continues next day"}</small>}
+                          {s.position && <small>{s.position}</small>}
+                          {warnings.length > 0 && <span className="sr-only">Warnings: {warnings.join(". ")}</span>}
+                          <span className="track" aria-hidden="true"><i style={{ left: `${dayFrac(seg.start, d) * 100}%`, width: `${Math.max(2, dayFrac(seg.end, seg.start) * 100)}%` }} /></span>
+                        </div>
+                      );
+                    })}
+                    {isManager && <button type="button" className="cell-add" aria-label={`Add shift for ${u.name} on ${longDay(d)}`}
+                                          onClick={(e) => { e.stopPropagation(); setDialog({ employeeId: u.id, date: d }); }}>+</button>}
                   </td>
                 ))}
-                <td className="hours" data-label="Hours">{hours(u.id).toFixed(1)}</td>
+                <td className="hours" data-label="Hours">{(hours.get(u.id) ?? 0).toFixed(1)}</td>
               </tr>
             ))}
-            {rows.length === 0 && <tr><td colSpan={9} className="center empty-row">No employees yet. A manager can add people under Employees.</td></tr>}
+            {rows.length === 0 && !loadError && !usersQ.isPending && <tr><td colSpan={9} className="center empty-row">No employees yet. A manager can add people under Employees.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -125,4 +149,3 @@ export default function Schedule() {
     </div>
   );
 }
-

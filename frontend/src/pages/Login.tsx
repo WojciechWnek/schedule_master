@@ -18,9 +18,9 @@ export default function Login() {
   return (
     <form className="card login" onSubmit={submit}>
       <h1>Sign in</h1>
-      <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus /></label>
-      <label>Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
-      {error && <p className="error">{error}</p>}
+      <label>Email<input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus /></label>
+      <label>Password<input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
+      {error && <p className="error" role="alert">{error}</p>}
       <button className="primary">Sign in</button>
     </form>
   );

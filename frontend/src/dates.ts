@@ -1,0 +1,22 @@
+// Pure date helpers (no DOM/network), kept apart from api.ts and the pages so they can be unit-tested.
+
+/** Local wall-clock time with its UTC offset (e.g. 2030-01-07T00:00:00+01:00); toISOString() would drop the offset. */
+export function toOffsetISO(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  const off = -d.getTimezoneOffset();
+  const abs = Math.abs(off);
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}` +
+    `${off >= 0 ? "+" : "-"}${p(Math.floor(abs / 60))}:${p(abs % 60)}`;
+}
+
+/** Monday 00:00 (local) of the week containing d. */
+export function startOfWeek(d: Date): Date {
+  const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
+  return x;
+}
+
+/** d shifted by n calendar days, keeping the local time of day (so it stays correct across DST changes). */
+export const addDays = (d: Date, n: number): Date => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+
+export const sameDay = (a: Date, b: Date): boolean => a.toDateString() === b.toDateString();

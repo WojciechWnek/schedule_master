@@ -8,6 +8,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app import ratelimit
 from app.db import Base, get_db
 from app.main import app
 from app.models import Role, User
@@ -19,6 +20,7 @@ Session = sessionmaker(bind=engine, expire_on_commit=False)
 
 @pytest.fixture()
 def client():
+    ratelimit.reset()
     Base.metadata.create_all(engine)
 
     def override():

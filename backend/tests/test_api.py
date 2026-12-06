@@ -1,4 +1,4 @@
-from tests.conftest import login
+from datetime import UTC
 
 
 def shift(emp, s, e):
@@ -98,7 +98,7 @@ def test_locations_and_location_preference(client, manager, employee):
     lid = client.post("/locations", json={"name": "Downtown"}, headers=manager).json()["id"]
     assert client.post("/locations", json={"name": "downtown"}, headers=manager).status_code == 409
     assert client.post("/locations", json={"name": "  "}, headers=manager).status_code == 422
-    assert [l["name"] for l in client.get("/locations", headers=employee).json()] == ["Downtown"]
+    assert [loc["name"] for loc in client.get("/locations", headers=employee).json()] == ["Downtown"]
     assert client.put(f"/locations/{lid}", json={"name": "HQ"}, headers=manager).json()["name"] == "HQ"
 
     base = {"shift": 1, "days": [0, 1, 2, 3, 4]}
@@ -234,3 +234,98 @@ def test_list_shifts_requires_timezone(client, manager):
     q = {"from": "2030-01-01T00:00:00", "to": "2030-02-01T00:00:00Z"}
     assert client.get("/shifts", params=q, headers=manager).status_code == 422
     assert client.get("/health").json() == {"status": "ok"}
+
+
+def test_login_is_rate_limited(client, monkeypatch):
+    from app.config import settings
+    monkeypatch.setattr(settings, "auth_rate_limit", 3)
+    bad = {"username": "boss@x.com", "password": "wrong"}
+    assert [client.post("/auth/login", data=bad).status_code for _ in range(3)] == [401, 401, 401]
+    r = client.post("/auth/login", data=bad)
+    assert r.status_code == 429 and int(r.headers["Retry-After"]) >= 1
+
+
+def test_registration_can_be_disabled(client, monkeypatch):
+    from app.config import settings
+    monkeypatch.setattr(settings, "allow_registration", False)
+    body = {"email": "n@x.com", "name": "N", "password": "password1"}
+    assert client.post("/auth/register", json=body).status_code == 403
+
+
+def test_unknown_user_login_is_401(client):
+    assert client.post("/auth/login", data={"username": "nobody@x.com", "password": "password1"}).status_code == 401
+
+
+def test_weak_secrets_rejected_outside_dev():
+    import pytest
+    from pydantic import ValidationError
+
+    from app.config import Settings
+    with pytest.raises(ValidationError):
+        Settings(environment="production")
+    ok = Settings(environment="production", secret_key="x" * 40, seed_manager_password="a-strong-one", seed_demo_data=False)
+    assert ok.environment == "production"
+
+
+def test_shift_query_window_is_capped(client, manager):
+    ok = {"from": "2030-01-01T00:00:00Z", "to": "2030-02-01T00:00:00Z"}  # exactly 31 days
+    assert client.get("/shifts", params=ok, headers=manager).status_code == 200
+    wide = {"from": "2030-01-01T00:00:00Z", "to": "2030-02-01T00:00:01Z"}
+    assert client.get("/shifts", params=wide, headers=manager).status_code == 422
+
+
+def test_users_and_locations_pagination(client, manager):
+    assert [u["name"] for u in client.get("/users", params={"limit": 2}, headers=manager).json()] == ["Boss", "Emp"]
+    assert [u["name"] for u in client.get("/users", params={"limit": 2, "offset": 2}, headers=manager).json()] == ["Emp2"]
+    assert client.get("/users", params={"limit": 0}, headers=manager).status_code == 422
+    assert client.get("/users", params={"limit": 501}, headers=manager).status_code == 422
+    for n in ("B", "A", "C"):
+        client.post("/locations", json={"name": n}, headers=manager)
+    assert [x["name"] for x in client.get("/locations", params={"limit": 2, "offset": 1}, headers=manager).json()] == ["B", "C"]
+
+
+def test_db_rejected_overlap_race_becomes_409(client, manager, monkeypatch):
+    """Simulates losing the check-then-insert race: the pre-check misses, the DB constraint rejects the commit."""
+    from sqlalchemy.exc import IntegrityError
+    from sqlalchemy.orm import Session
+
+    from app.routers import shifts as shifts_router
+
+    assert client.post("/shifts", json=shift(2, D + "08:00:00Z", D + "16:00:00Z"), headers=manager).status_code == 201
+    real_find, calls = shifts_router.find_overlap, {"n": 0}
+
+    def find_once_blind(*a, **kw):
+        calls["n"] += 1
+        return None if calls["n"] == 1 else real_find(*a, **kw)
+
+    def failing_commit(self):
+        monkeypatch.undo()
+        raise IntegrityError("INSERT", {}, Exception("ex_shifts_no_overlap"))
+
+    monkeypatch.setattr(shifts_router, "find_overlap", find_once_blind)
+    monkeypatch.setattr(Session, "commit", failing_commit)
+    r = client.post("/shifts", json=shift(2, D + "12:00:00Z", D + "20:00:00Z"), headers=manager)
+    assert r.status_code == 409 and r.json()["detail"]["conflicting_shift"]["employee_id"] == 2
+
+
+def test_end_after_start_check_constraint():
+    from datetime import datetime
+
+    from sqlalchemy.exc import IntegrityError
+
+    from app.db import Base
+    from app.models import Role, Shift, User
+    from tests.conftest import Session as TestSession
+    from tests.conftest import engine
+    Base.metadata.create_all(engine)
+    try:
+        with TestSession() as db:
+            db.add(User(email="c@x.com", name="C", hashed_password="x", role=Role.employee))
+            db.commit()
+            t = datetime(2030, 1, 7, 8, tzinfo=UTC)
+            db.add(Shift(employee_id=1, start=t, end=t))
+            import pytest
+            with pytest.raises(IntegrityError):
+                db.commit()
+    finally:
+        Base.metadata.drop_all(engine)

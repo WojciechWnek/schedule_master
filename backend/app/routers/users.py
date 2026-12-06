@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
@@ -12,10 +12,15 @@ router = APIRouter(prefix="/users", tags=["users"])
 
 
 @router.get("", response_model=list[UserOut])
-def list_users(db: Session = Depends(get_db), user: User = Depends(current_user)):
+def list_users(
+    limit: int = Query(500, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+):
     # Employees only see themselves; managers see everyone.
     if user.role == Role.manager:
-        return db.scalars(select(User).order_by(User.name)).all()
+        return db.scalars(select(User).order_by(User.name, User.id).limit(limit).offset(offset)).all()
     return [user]
 
 

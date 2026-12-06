@@ -140,3 +140,12 @@ td.actions { border-bottom: 1px solid var(--rule); }
 }
 @media (prefers-reduced-motion: reduce) { .shift, .dialog { animation: none; } button { transition: none; } }
 tbody th[scope=row] { color: var(--ink); font-weight: 700; font-size: inherit; }
+
+/* Accessibility helpers */
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.grid td { position: relative; }
+/* Keyboard route to "add a shift" for each cell: invisible until focused, then a small button in the corner. */
+.grid .cell-add { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); border: 0; }
+.grid .cell-add:focus-visible { width: auto; height: auto; margin: 0; padding: 0 8px; clip: auto; right: 4px; bottom: 4px; background: var(--sheet); border: 1px solid var(--ink); }
+.shift[role="button"] { cursor: pointer; }
+.load-error { display: grid; gap: 10px; margin-bottom: 12px; }
