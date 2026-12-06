@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -16,6 +16,8 @@ from ..schemas import (
     ClearWeekOut,
     CopyWeekIn,
     CopyWeekOut,
+    PublishWeekIn,
+    PublishWeekOut,
     ShiftIn,
     ShiftOut,
 )
@@ -70,11 +72,12 @@ def list_shifts(
         raise HTTPException(422, f"from/to window may not exceed {settings.max_shift_query_days} days")
     stmt = select(Shift).where(Shift.start < to, Shift.end > from_).order_by(Shift.start)
     if user.role != Role.manager:
-        stmt = stmt.where(Shift.employee_id == user.id)
+        # employees see only their own shifts, and only once the manager has published them
+        stmt = stmt.where(Shift.employee_id == user.id, Shift.published.is_(True))
     elif employee_id is not None:
         stmt = stmt.where(Shift.employee_id == employee_id)
     shifts = db.scalars(stmt).all()
-    warnings = warnings_for_shifts(db, shifts)
+    warnings = warnings_for_shifts(db, shifts, published_only=user.role != Role.manager)
     outs = []
     for sh in shifts:
         out = ShiftOut.model_validate(sh)
@@ -171,6 +174,21 @@ def clear_week(data: ClearWeekIn, db: Session = Depends(get_db), me: User = Depe
     deleted = db.execute(delete(Shift).where(Shift.start >= lo, Shift.start < hi)).rowcount
     db.commit()
     return ClearWeekOut(deleted=deleted)
+
+
+@router.post("/publish-week", response_model=PublishWeekOut)
+def publish_week(data: PublishWeekIn, db: Session = Depends(get_db), me: User = Depends(require_manager)):
+    """Publish (or, with published=false, take back to draft) every shift that STARTS in the given week.
+
+    New shifts are drafts until their week is published; editing a shift that is already published leaves it published.
+    """
+    lo = data.week_start.astimezone(UTC)
+    hi = (data.week_start + timedelta(days=7)).astimezone(UTC)
+    changed = db.execute(
+        update(Shift).where(Shift.start >= lo, Shift.start < hi, Shift.published != data.published).values(published=data.published)
+    ).rowcount
+    db.commit()
+    return PublishWeekOut(changed=changed)
 
 
 @router.put("/{shift_id}", response_model=ShiftOut, dependencies=[Depends(require_manager)])

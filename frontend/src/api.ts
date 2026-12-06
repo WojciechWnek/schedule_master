@@ -5,7 +5,7 @@ const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 export type Role = "manager" | "employee";
 export interface User { id: number; email: string; name: string; role: Role; is_active: boolean; preferred_shift: 1 | 2 | null; preferred_days: number[] | null; preferred_location_id: number | null }
 export interface Location { id: number; name: string }
-export interface Shift { id: number; employee_id: number; start: string; end: string; position: string; warnings: string[] }
+export interface Shift { id: number; employee_id: number; start: string; end: string; position: string; published: boolean; warnings: string[] }
 export interface ShiftInput { employee_id: number; start: string; end: string; position: string }
 
 export type ScheduleMode = "preferences" | "coverage";
@@ -80,6 +80,8 @@ export const api = {
     request<AutoScheduleResult>("/shifts/auto-schedule", { method: "POST", body: JSON.stringify({ week_start: toOffsetISO(weekStart), mode }) }),
   copyWeek: (from: Date, to: Date) =>
     request<CopyWeekResult>("/shifts/copy-week", { method: "POST", body: JSON.stringify({ from_week_start: toOffsetISO(from), to_week_start: toOffsetISO(to) }) }),
+  publishWeek: (weekStart: Date, published: boolean) =>
+    request<{ changed: number }>("/shifts/publish-week", { method: "POST", body: JSON.stringify({ week_start: toOffsetISO(weekStart), published }) }),
   clearWeek: (weekStart: Date) =>
     request<{ deleted: number }>("/shifts/clear-week", { method: "POST", body: JSON.stringify({ week_start: toOffsetISO(weekStart) }) }),
   deleteShift: (id: number) => request<void>(`/shifts/${id}`, { method: "DELETE" }),

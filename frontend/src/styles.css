@@ -149,3 +149,7 @@ tbody th[scope=row] { color: var(--ink); font-weight: 700; font-size: inherit; }
 .grid .cell-add:focus-visible { width: auto; height: auto; margin: 0; padding: 0 8px; clip: auto; right: 4px; bottom: 4px; background: var(--sheet); border: 1px solid var(--ink); }
 .shift[role="button"] { cursor: pointer; }
 .load-error { display: grid; gap: 10px; margin-bottom: 12px; }
+
+/* Draft shifts (managers only): dashed outline, no fill, until the week is published */
+.shift.draft:not(.flagged) { background: transparent; border: 1px dashed var(--shift-edge); border-left: 3px dashed var(--shift-edge); }
+.shift .draft-tag { text-transform: uppercase; letter-spacing: .06em; font-size: 10px; font-weight: 700; color: var(--ink); }

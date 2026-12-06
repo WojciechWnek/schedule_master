@@ -116,6 +116,7 @@ class ShiftOut(BaseModel):
     start: datetime
     end: datetime
     position: str
+    published: bool = False  # drafts are visible to managers only
     warnings: list[str] = []
 
     @field_validator("start", "end")
@@ -185,3 +186,12 @@ class ClearWeekIn(BaseModel):
 
 class ClearWeekOut(BaseModel):
     deleted: int
+
+
+class PublishWeekIn(BaseModel):
+    week_start: WeekStart = Field(description="Monday 00:00 of the week, with a timezone offset")
+    published: bool = Field(default=True, description="false takes the week's shifts back to draft")
+
+
+class PublishWeekOut(BaseModel):
+    changed: int

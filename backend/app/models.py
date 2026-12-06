@@ -1,7 +1,7 @@
 import enum
 from datetime import datetime
 
-from sqlalchemy import JSON, CheckConstraint, DateTime, Enum, ForeignKey, Index, String
+from sqlalchemy import JSON, CheckConstraint, DateTime, Enum, ForeignKey, Index, String, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -53,6 +53,9 @@ class Shift(Base):
     start: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     end: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     position: Mapped[str] = mapped_column(String(120), default="")
+    # Employees only see published shifts. Shifts that existed when the column was added are published (server
+    # default); every shift created afterwards starts as a draft until a manager publishes its week.
+    published: Mapped[bool] = mapped_column(default=False, server_default=true())
     created_by: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
 

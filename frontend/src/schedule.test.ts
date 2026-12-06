@@ -7,7 +7,7 @@ const WEEK = Array.from({ length: 7 }, (_, i) => addDays(new Date(2030, 0, 7), i
 
 let id = 0;
 const shift = (employee_id: number, start: Date, end: Date): Shift =>
-  ({ id: ++id, employee_id, start: start.toISOString(), end: end.toISOString(), position: "", warnings: [] });
+  ({ id: ++id, employee_id, start: start.toISOString(), end: end.toISOString(), position: "", published: true, warnings: [] });
 
 describe("segmentsByCell", () => {
   it("puts a same-day shift in one cell", () => {

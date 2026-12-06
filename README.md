@@ -34,8 +34,11 @@ The manager credentials follow `SEED_MANAGER_EMAIL` / `SEED_MANAGER_PASSWORD` in
 
 ## Roles
 - **Manager**: manage people and locations, create/edit/delete shifts in the weekly grid, and auto-schedule a week.
-- **Employee**: read-only view of their own shifts, plus their own scheduling preferences (preferred shift, 5 working days, optional location).
+- **Employee**: read-only view of their own *published* shifts, plus their own scheduling preferences (preferred shift, 5 working days, optional location).
 - Anyone can sign up from the landing page; self-registered accounts are always employees.
+
+## Drafts and publishing
+New shifts (added by hand, copied from a previous week, or auto-scheduled) are **drafts**: only managers see them, with a dashed outline. Managers use **Publish N draft shifts** to release a week to employees, and **Unpublish week** to take it back. A shift belongs to the week it *starts* in. Editing a shift that is already published keeps it published. Managers can also **Copy previous week** (skips anything that would overlap) and **Clear week**.
 
 ## Auto-schedule
 Managers can fill a week from everyone's preferences. 1st shift is 06:00–14:00 and 2nd shift 14:00–22:00 in the manager's local time
