@@ -1,7 +1,7 @@
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -9,9 +9,18 @@ from ..config import settings
 from ..db import get_db
 from ..deps import current_user, require_manager
 from ..models import Role, Shift, User
-from ..schemas import AutoScheduleIn, AutoScheduleOut, ShiftIn, ShiftOut
+from ..schemas import (
+    AutoScheduleIn,
+    AutoScheduleOut,
+    ClearWeekIn,
+    ClearWeekOut,
+    CopyWeekIn,
+    CopyWeekOut,
+    ShiftIn,
+    ShiftOut,
+)
 from ..services.autoschedule import auto_schedule
-from ..services.conflicts import find_overlap, hour_warnings, warnings_for_shifts
+from ..services.conflicts import Roster, _week_bounds, find_overlap, hour_warnings, warnings_for_shifts
 
 router = APIRouter(prefix="/shifts", tags=["shifts"])
 
@@ -35,6 +44,10 @@ def _commit(db: Session, employee_id: int, start: datetime, end: datetime, exclu
         if other := find_overlap(db, employee_id, start, end, exclude_id=exclude_id):
             raise _conflict(other) from None
         raise
+
+
+def _as_utc(d: datetime) -> datetime:
+    return d.replace(tzinfo=UTC) if d.tzinfo is None else d.astimezone(UTC)
 
 
 def _check_employee(db: Session, employee_id: int) -> None:
@@ -98,6 +111,66 @@ def auto_schedule_week(data: AutoScheduleIn, db: Session = Depends(get_db), me: 
         o.warnings = getattr(sh, "warnings", [])
         outs.append(o)
     return AutoScheduleOut(mode=data.mode, created=outs, skipped=skipped, uncovered=uncovered)
+
+
+@router.post("/copy-week", response_model=CopyWeekOut)
+def copy_week(data: CopyWeekIn, db: Session = Depends(get_db), me: User = Depends(require_manager)):
+    """Copy every shift that starts in the source week to the target week (same weekday and wall-clock time).
+
+    Nothing existing is changed: a copy that would overlap one of that employee's shifts, or whose employee is
+    inactive, is skipped and reported. Hour limits are soft, so copies over a limit are created with warnings.
+    """
+    src_lo = data.from_week_start.astimezone(UTC)
+    src_hi = (data.from_week_start + timedelta(days=7)).astimezone(UTC)
+    # Offsets are fixed per request, so when the two weeks sit either side of a DST change their offsets differ and
+    # this difference is 167/169 h, which is exactly what keeps the local wall-clock time the same.
+    delta = data.to_week_start - data.from_week_start
+    source = db.scalars(select(Shift).where(Shift.start >= src_lo, Shift.start < src_hi).order_by(Shift.start, Shift.id)).all()
+    if not source:
+        return CopyWeekOut(created=[])
+
+    people = {u.id: u for u in db.scalars(select(User).where(User.id.in_({s.employee_id for s in source})))}
+    moved = [(s, _as_utc(s.start) + delta, _as_utc(s.end) + delta) for s in source]
+    lo, hi = _week_bounds(min(m[1] for m in moved), max(m[2] for m in moved))
+    roster = Roster(list(db.scalars(select(Shift).where(Shift.start < hi, Shift.end > lo))))
+
+    tz = data.to_week_start.tzinfo
+    created: list[Shift] = []
+    skipped: list[str] = []
+    for s, start, end in moved:
+        who = people[s.employee_id]
+        label = f"{who.name} {start.astimezone(tz):%a %H:%M}–{end.astimezone(tz):%H:%M}"
+        if not who.is_active:
+            skipped.append(f"{label}: employee is inactive")
+        elif roster.overlaps(s.employee_id, start, end):
+            skipped.append(f"{label}: overlaps an existing shift")
+        else:
+            copy = Shift(employee_id=s.employee_id, start=start, end=end, position=s.position, created_by=me.id)
+            copy.warnings = roster.warnings(s.employee_id, start, end)  # transient, read by ShiftOut below
+            db.add(copy)
+            roster.add(s.employee_id, start, end)
+            created.append(copy)
+    try:
+        db.commit()
+    except IntegrityError:  # a concurrent request booked one of these slots first; nothing was saved
+        db.rollback()
+        raise HTTPException(409, "Schedule changed while copying; please retry") from None
+    outs = []
+    for sh in created:
+        o = ShiftOut.model_validate(sh)
+        o.warnings = getattr(sh, "warnings", [])
+        outs.append(o)
+    return CopyWeekOut(created=outs, skipped=skipped)
+
+
+@router.post("/clear-week", response_model=ClearWeekOut)
+def clear_week(data: ClearWeekIn, db: Session = Depends(get_db), me: User = Depends(require_manager)):
+    """Delete every shift that STARTS in the given week (a shift running in from the week before is kept)."""
+    lo = data.week_start.astimezone(UTC)
+    hi = (data.week_start + timedelta(days=7)).astimezone(UTC)
+    deleted = db.execute(delete(Shift).where(Shift.start >= lo, Shift.start < hi)).rowcount
+    db.commit()
+    return ClearWeekOut(deleted=deleted)
 
 
 @router.put("/{shift_id}", response_model=ShiftOut, dependencies=[Depends(require_manager)])

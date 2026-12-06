@@ -11,6 +11,8 @@ export interface ShiftInput { employee_id: number; start: string; end: string; p
 export type ScheduleMode = "preferences" | "coverage";
 export interface AutoScheduleResult { mode: ScheduleMode; created: Shift[]; skipped: string[]; uncovered: string[] }
 
+export interface CopyWeekResult { created: Shift[]; skipped: string[] }
+
 export class ApiError extends Error {
   constructor(public status: number, message: string, public detail?: unknown) { super(message); }
 }
@@ -76,5 +78,9 @@ export const api = {
   updateShift: (id: number, s: ShiftInput) => request<Shift>(`/shifts/${id}`, { method: "PUT", body: JSON.stringify(s) }),
   autoSchedule: (weekStart: Date, mode: ScheduleMode) =>
     request<AutoScheduleResult>("/shifts/auto-schedule", { method: "POST", body: JSON.stringify({ week_start: toOffsetISO(weekStart), mode }) }),
+  copyWeek: (from: Date, to: Date) =>
+    request<CopyWeekResult>("/shifts/copy-week", { method: "POST", body: JSON.stringify({ from_week_start: toOffsetISO(from), to_week_start: toOffsetISO(to) }) }),
+  clearWeek: (weekStart: Date) =>
+    request<{ deleted: number }>("/shifts/clear-week", { method: "POST", body: JSON.stringify({ week_start: toOffsetISO(weekStart) }) }),
   deleteShift: (id: number) => request<void>(`/shifts/${id}`, { method: "DELETE" }),
 };

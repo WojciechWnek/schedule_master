@@ -1,3 +1,4 @@
+from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
@@ -109,3 +110,38 @@ def warnings_for_shifts(db: Session, shifts: list[Shift]) -> dict[int, list[str]
             [(_utc(o.start), _utc(o.end)) for o in by_emp.get(s.employee_id, []) if o.id != s.id], s.start, s.end)
         for s in shifts
     }
+
+
+class Roster:
+    """The shifts that exist (and those we add) as UTC spans, in memory."""
+
+    def __init__(self, shifts: list[Shift]):
+        self.by_employee: dict[int, list[Span]] = defaultdict(list)
+        self.everyone: list[Span] = []
+        for s in shifts:
+            self.add(s.employee_id, _utc(s.start), _utc(s.end))
+
+    def add(self, employee_id: int, start: datetime, end: datetime) -> None:
+        self.by_employee[employee_id].append((start, end))
+        self.everyone.append((start, end))
+
+    def overlaps(self, employee_id: int, start: datetime, end: datetime) -> bool:
+        """Adjacent shifts do not overlap."""
+        return any(a < end and b > start for a, b in self.by_employee[employee_id])
+
+    def warnings(self, employee_id: int, start: datetime, end: datetime) -> list[str]:
+        return _limit_warnings(self.by_employee[employee_id], start, end)
+
+    def hours(self, employee_id: int, lo: datetime, hi: datetime) -> float:
+        return _span_hours(self.by_employee[employee_id], lo, hi)
+
+    def covered(self, start: datetime, end: datetime) -> bool:
+        """True if the union of everyone's shifts covers [start, end) with no gap."""
+        cur = start
+        for a, b in sorted(sp for sp in self.everyone if sp[0] < end and sp[1] > start):
+            if a > cur:
+                return False
+            cur = max(cur, b)
+            if cur >= end:
+                return True
+        return cur >= end

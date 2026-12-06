@@ -35,10 +35,25 @@ export default function Schedule() {
     onSuccess: (r) => { setResult(r); setAutoError(""); qc.invalidateQueries({ queryKey: ["shifts"] }); },
     onError: (e: Error) => { setResult(null); setAutoError(e.message); },
   });
+  // Result of the last "copy previous week" / "clear week", shown until dismissed or the week changes.
+  const [report, setReport] = useState<{ title: string; skipped: string[] } | null>(null);
+  const copy = useMutation({
+    mutationFn: () => api.copyWeek(addDays(weekStart, -7), weekStart),
+    onSuccess: (r) => {
+      setReport({ title: r.created.length || r.skipped.length ? `Copied ${r.created.length} shift(s) from the previous week.` : "The previous week has no shifts to copy.", skipped: r.skipped });
+      qc.invalidateQueries({ queryKey: ["shifts"] });
+    },
+    onError: (e: Error) => setReport({ title: `Couldn't copy: ${e.message}`, skipped: [] }),
+  });
+  const clear = useMutation({
+    mutationFn: () => api.clearWeek(weekStart),
+    onSuccess: (r) => { setReport({ title: `Deleted ${r.deleted} shift(s).`, skipped: [] }); qc.invalidateQueries({ queryKey: ["shifts"] }); },
+    onError: (e: Error) => setReport({ title: `Couldn't clear the week: ${e.message}`, skipped: [] }),
+  });
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart]);
   const weekEnd = addDays(weekStart, 7);
   // Switching weeks clears the previous week's auto-schedule report, which no longer describes what's on screen.
-  const goToWeek = (d: Date) => { setWeekStart(d); setResult(null); setAutoError(""); };
+  const goToWeek = (d: Date) => { setWeekStart(d); setResult(null); setAutoError(""); setReport(null); };
 
   const usersQ = useQuery({ queryKey: ["users"], queryFn: api.users });
   const shiftsQ = useQuery({
@@ -49,6 +64,9 @@ export default function Schedule() {
   const users = usersQ.data ?? [];
   const shifts = useMemo(() => shiftsQ.data ?? [], [shiftsQ.data]);
   const loadError = usersQ.error ?? shiftsQ.error;
+  // "Clear week" removes shifts that START in the week (same rule the server uses), so that's the number to confirm.
+  const startingThisWeek = shifts.filter((s) => +new Date(s.start) >= +weekStart && +new Date(s.start) < +weekEnd).length;
+  const weekBusy = shiftsQ.isPlaceholderData || copy.isPending || clear.isPending;
   const rows: User[] = users.filter((u) => u.is_active || shifts.some((s) => s.employee_id === u.id));
 
   // Group once per data/week change instead of re-filtering every cell on every render.
@@ -65,12 +83,28 @@ export default function Schedule() {
         <button onClick={() => goToWeek(addDays(weekStart, 7))} aria-label="Next week">→</button>
         <h2 aria-live="polite">{days[0].toLocaleDateString([], { day: "numeric", month: "short" })} – {days[6].toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })}</h2>
         {(shiftsQ.isFetching || usersQ.isFetching) && <span className="note" role="status">Loading…</span>}
-        {isManager && <button className="primary" style={{ marginLeft: "auto" }} aria-expanded={autoOpen} onClick={() => { setAutoOpen(!autoOpen); setResult(null); setAutoError(""); }}>Auto-schedule</button>}
+        {isManager && (
+          <div className="actions" style={{ marginLeft: "auto" }}>
+            <button disabled={weekBusy} onClick={() => { setReport(null); copy.mutate(); }}>{copy.isPending ? "Copying…" : "Copy previous week"}</button>
+            <button className="danger" disabled={weekBusy || startingThisWeek === 0}
+                    onClick={() => { if (confirm(`Delete all ${startingThisWeek} shift(s) that start this week? This cannot be undone.`)) { setReport(null); clear.mutate(); } }}>
+              {clear.isPending ? "Clearing…" : "Clear week"}
+            </button>
+            <button className="primary" aria-expanded={autoOpen} onClick={() => { setAutoOpen(!autoOpen); setResult(null); setAutoError(""); }}>Auto-schedule</button>
+          </div>
+        )}
       </div>
       {loadError && (
         <div className="card load-error" role="alert">
           <p className="error">Couldn't load the schedule: {loadError.message}</p>
           <button onClick={() => { void usersQ.refetch(); void shiftsQ.refetch(); }}>Try again</button>
+        </div>
+      )}
+      {report && (
+        <div className="card" role="status">
+          <p>{report.title}</p>
+          {report.skipped.length > 0 && <><strong>Skipped:</strong><ul>{report.skipped.map((m) => <li key={m}>{m}</li>)}</ul></>}
+          <button onClick={() => setReport(null)}>Dismiss</button>
         </div>
       )}
       {isManager && autoOpen && (

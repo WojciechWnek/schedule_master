@@ -9,7 +9,6 @@ queried per employee, per day and per candidate, so the query count grew with he
 rules as services/conflicts.py: overlap = hard skip, hour limits = candidate is passed over, coverage = union of
 everyone's shifts.
 """
-from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
@@ -18,7 +17,7 @@ from sqlalchemy.orm import Session
 from ..config import settings
 from ..models import Role, Shift, User
 from ..schemas import ScheduleMode
-from .conflicts import Span, _limit_warnings, _span_hours, _utc, _week_bounds
+from .conflicts import Roster, _week_bounds
 
 DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 SHIFT_NAMES = {1: "1st shift", 2: "2nd shift"}
@@ -29,41 +28,6 @@ def _window(week_start: datetime, day: int, shift: int) -> tuple[datetime, datet
             2: (settings.shift2_start_hour, settings.shift2_end_hour)}[shift]
     midnight = (week_start + timedelta(days=day)).replace(hour=0, minute=0, second=0, microsecond=0)
     return (midnight + timedelta(hours=a)).astimezone(UTC), (midnight + timedelta(hours=b)).astimezone(UTC)
-
-
-class _Roster:
-    """The shifts that exist (and those we add) as UTC spans, in memory."""
-
-    def __init__(self, shifts: list[Shift]):
-        self.by_employee: dict[int, list[Span]] = defaultdict(list)
-        self.everyone: list[Span] = []
-        for s in shifts:
-            self.add(s.employee_id, _utc(s.start), _utc(s.end))
-
-    def add(self, employee_id: int, start: datetime, end: datetime) -> None:
-        self.by_employee[employee_id].append((start, end))
-        self.everyone.append((start, end))
-
-    def overlaps(self, employee_id: int, start: datetime, end: datetime) -> bool:
-        """Adjacent shifts do not overlap."""
-        return any(a < end and b > start for a, b in self.by_employee[employee_id])
-
-    def warnings(self, employee_id: int, start: datetime, end: datetime) -> list[str]:
-        return _limit_warnings(self.by_employee[employee_id], start, end)
-
-    def hours(self, employee_id: int, lo: datetime, hi: datetime) -> float:
-        return _span_hours(self.by_employee[employee_id], lo, hi)
-
-    def covered(self, start: datetime, end: datetime) -> bool:
-        """True if the union of everyone's shifts covers [start, end) with no gap."""
-        cur = start
-        for a, b in sorted(sp for sp in self.everyone if sp[0] < end and sp[1] > start):
-            if a > cur:
-                return False
-            cur = max(cur, b)
-            if cur >= end:
-                return True
-        return cur >= end
 
 
 def auto_schedule(db: Session, week_start: datetime, mode: ScheduleMode, manager_id: int):
@@ -80,7 +44,7 @@ def auto_schedule(db: Session, week_start: datetime, mode: ScheduleMode, manager
     week_hi = (week_start + timedelta(days=7)).astimezone(UTC)
     lo, hi = _week_bounds(min(w[0] for w in windows.values()), max(w[1] for w in windows.values()))
     lo, hi = min(lo, week_lo), max(hi, week_hi)
-    roster = _Roster(list(db.scalars(select(Shift).where(Shift.start < hi, Shift.end > lo))))
+    roster = Roster(list(db.scalars(select(Shift).where(Shift.start < hi, Shift.end > lo))))
 
     def add(emp: User, start: datetime, end: datetime) -> None:
         warnings = roster.warnings(emp.id, start, end)  # before the shift joins the roster, as when saving one
