@@ -1,0 +1,52 @@
+import type { Shift } from "./api";
+import { addDays } from "./dates";
+
+/** The part of a shift that falls on one calendar day (a night shift yields one segment per day it touches). */
+export interface Segment {
+  shift: Shift;
+  dayIndex: number;
+  start: Date; // clipped to the day
+  end: Date;
+  fromPrev: boolean; // the shift began on an earlier day
+  toNext: boolean; // the shift continues past this day
+}
+
+export const segmentKey = (employeeId: number, dayIndex: number) => `${employeeId}|${dayIndex}`;
+
+/** Group shifts into grid cells (employee x day). `days` are the local midnights of the visible week. */
+export function segmentsByCell(shifts: Shift[], days: Date[]): Map<string, Segment[]> {
+  const cells = new Map<string, Segment[]>();
+  for (const shift of shifts) {
+    const a = new Date(shift.start);
+    const b = new Date(shift.end);
+    days.forEach((day, dayIndex) => {
+      const dayEnd = addDays(day, 1);
+      if (a < dayEnd && b > day) {
+        const key = segmentKey(shift.employee_id, dayIndex);
+        const seg: Segment = {
+          shift,
+          dayIndex,
+          start: a > day ? a : day,
+          end: b < dayEnd ? b : dayEnd,
+          fromPrev: a < day,
+          toNext: b > dayEnd,
+        };
+        const list = cells.get(key);
+        if (list) list.push(seg); else cells.set(key, [seg]);
+      }
+    });
+  }
+  return cells;
+}
+
+/** Hours per employee that fall inside the visible week (a shift running past Sunday only counts up to midnight). */
+export function hoursInWeek(shifts: Shift[], days: Date[]): Map<number, number> {
+  const from = +days[0];
+  const to = +addDays(days[days.length - 1], 1);
+  const hours = new Map<number, number>();
+  for (const s of shifts) {
+    const ms = Math.min(+new Date(s.end), to) - Math.max(+new Date(s.start), from);
+    if (ms > 0) hours.set(s.employee_id, (hours.get(s.employee_id) ?? 0) + ms / 3_600_000);
+  }
+  return hours;
+}

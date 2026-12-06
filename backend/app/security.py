@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import bcrypt
 import jwt
@@ -16,8 +16,12 @@ def verify_password(password: str, hashed: str) -> bool:
     return bcrypt.checkpw(password.encode(), hashed.encode())
 
 
+# Verified against when the account doesn't exist, so response time doesn't reveal which emails are registered.
+DUMMY_HASH = hash_password("not-a-real-password")
+
+
 def create_access_token(user_id: int) -> str:
-    exp = datetime.now(timezone.utc) + timedelta(minutes=settings.access_token_minutes)
+    exp = datetime.now(UTC) + timedelta(minutes=settings.access_token_minutes)
     return jwt.encode({"sub": str(user_id), "exp": exp}, settings.secret_key, algorithm=ALGORITHM)
 
 

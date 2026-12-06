@@ -1,7 +1,7 @@
 import enum
 from datetime import datetime
 
-from sqlalchemy import JSON, DateTime, Enum, ForeignKey, Index, String
+from sqlalchemy import JSON, CheckConstraint, DateTime, Enum, ForeignKey, Index, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -40,13 +40,20 @@ class User(Base):
 
 class Shift(Base):
     __tablename__ = "shifts"
-    __table_args__ = (Index("ix_shifts_employee_start", "employee_id", "start"),)
+    # Postgres additionally has an exclusion constraint (ex_shifts_no_overlap: no two shifts of one employee
+    # overlap) created in migration 0004; it is not modelled here because SQLite can't create it.
+    __table_args__ = (
+        Index("ix_shifts_employee_start", "employee_id", "start"),
+        Index("ix_shifts_start_end", "start", "end"),  # manager's cross-employee week query
+        CheckConstraint('"end" > start', name="ck_shifts_end_after_start"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     employee_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     start: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     end: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     position: Mapped[str] = mapped_column(String(120), default="")
-    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
 
     employee: Mapped[User] = relationship(foreign_keys=[employee_id])

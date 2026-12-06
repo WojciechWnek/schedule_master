@@ -10,6 +10,15 @@ docker compose up --build
 - App: http://localhost:5173 — sign in with the seeded manager (`SEED_MANAGER_EMAIL` / `SEED_MANAGER_PASSWORD` in `.env`; change the password).
 - API docs: http://localhost:8000/docs
 
+`docker compose up --build` is the **development** setup: it also loads `docker-compose.override.yml` (backend `--reload`, Vite dev server with hot reload).
+
+### Production-like run
+```
+docker compose -f docker-compose.yml up --build -d
+```
+Ignores the override file: the backend runs without `--reload` as a non-root user, the frontend is a built bundle served by nginx, and a one-shot `migrate` service applies migrations and seeds before the backend starts. Both app services have healthchecks (`/health` also checks the database).
+Before exposing it: set `ENVIRONMENT=production` (the app then refuses to start with the default `SECRET_KEY`, the default manager password, or demo seeding on), change `POSTGRES_PASSWORD`, and set `VITE_API_URL` to the API's public address and `CORS_ORIGINS` to the frontend's. `VITE_API_URL` is baked into the bundle, so rebuild after changing it. Put TLS in front (reverse proxy); nothing here terminates HTTPS.
+
 ## Test users (local dev only)
 Created by `python -m app.seed` (also run on startup in Docker). Change these passwords outside local dev.
 
@@ -42,6 +51,6 @@ Existing shifts are never changed; a shift that would overlap one is skipped and
 
 ## Tests
 ```
-cd backend && pip install -r requirements.txt && pytest
+cd backend && pip install -r requirements-dev.txt && pytest
 ```
 Tests run against in-memory SQLite.

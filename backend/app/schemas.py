@@ -1,5 +1,5 @@
 import enum
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
@@ -91,7 +91,7 @@ class Token(BaseModel):
 def _to_utc(v: datetime) -> datetime:
     if v.tzinfo is None:
         raise ValueError("datetime must include a timezone offset")
-    return v.astimezone(timezone.utc)
+    return v.astimezone(UTC)
 
 
 class ShiftIn(BaseModel):
@@ -122,7 +122,7 @@ class ShiftOut(BaseModel):
     @classmethod
     def _ensure_utc(cls, v: datetime) -> datetime:
         # SQLite (tests) returns naive datetimes; Postgres returns aware ones.
-        return v.replace(tzinfo=timezone.utc) if v.tzinfo is None else v.astimezone(timezone.utc)
+        return v.replace(tzinfo=UTC) if v.tzinfo is None else v.astimezone(UTC)
 
 
 class ScheduleMode(str, enum.Enum):
