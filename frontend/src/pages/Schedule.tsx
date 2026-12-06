@@ -58,6 +58,12 @@ export default function Schedule() {
     },
     onError: (e: Error) => setReport({ title: `Couldn't update the week: ${e.message}`, skipped: [] }),
   });
+  const [exportError, setExportError] = useState("");
+  const exportWeek = useMutation({
+    mutationFn: (kind: "csv" | "ics") => api.exportShifts(kind, weekStart, addDays(weekStart, 7)),
+    onMutate: () => setExportError(""),
+    onError: (e: Error) => setExportError(e.message),
+  });
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart]);
   const weekEnd = addDays(weekStart, 7);
   // Switching weeks clears the previous week's auto-schedule report, which no longer describes what's on screen.
@@ -93,6 +99,10 @@ export default function Schedule() {
         <button onClick={() => goToWeek(addDays(weekStart, 7))} aria-label="Next week">→</button>
         <h2 aria-live="polite">{days[0].toLocaleDateString([], { day: "numeric", month: "short" })} – {days[6].toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })}</h2>
         {(shiftsQ.isFetching || usersQ.isFetching) && <span className="note" role="status">Loading…</span>}
+        <div className="actions" style={{ marginLeft: isManager ? undefined : "auto" }} role="group" aria-label="Export this week">
+          <button disabled={exportWeek.isPending} onClick={() => exportWeek.mutate("csv")}>Export CSV</button>
+          <button disabled={exportWeek.isPending} onClick={() => exportWeek.mutate("ics")}>Add to calendar (.ics)</button>
+        </div>
         {isManager && (
           <div className="actions" style={{ marginLeft: "auto" }}>
             {drafts > 0
@@ -107,6 +117,7 @@ export default function Schedule() {
           </div>
         )}
       </div>
+      {exportError && <p className="error" role="alert">Couldn't export: {exportError}</p>}
       {loadError && (
         <div className="card load-error" role="alert">
           <p className="error">Couldn't load the schedule: {loadError.message}</p>
