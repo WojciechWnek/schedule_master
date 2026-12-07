@@ -4,8 +4,8 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..deps import current_user, require_manager
-from ..models import Location, Role, Shift, User
-from ..schemas import PreferencesIn, UserCreate, UserOut, UserUpdate
+from ..models import Location, Role, Shift, ShiftType, User
+from ..schemas import DefaultsIn, DefaultsOut, PreferencesIn, UserCreate, UserOut, UserUpdate
 from ..security import hash_password
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -35,6 +35,35 @@ def create_user(data: UserCreate, db: Session = Depends(get_db)):
     return user
 
 
+def _check_choices(db: Session, shift: int | None, location_id: int | None) -> None:
+    if shift is not None and not db.get(ShiftType, shift):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Unknown shift")
+    if location_id is not None and not db.get(Location, location_id):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Unknown location")
+
+
+def _defaults(user: User) -> DefaultsOut:
+    return DefaultsOut(user_id=user.id, shift=user.default_shift, days=user.default_days, location_id=user.default_location_id)
+
+
+@router.get("/defaults", response_model=list[DefaultsOut], dependencies=[Depends(require_manager)])
+def list_defaults(db: Session = Depends(get_db)):
+    return [_defaults(u) for u in db.scalars(select(User).order_by(User.id))]
+
+
+@router.put("/{user_id}/defaults", response_model=DefaultsOut, dependencies=[Depends(require_manager)])
+def set_defaults(user_id: int, data: DefaultsIn, db: Session = Depends(get_db)):
+    user = db.get(User, user_id)
+    if not user:
+        raise HTTPException(404, "User not found")
+    _check_choices(db, data.shift, data.location_id)
+    user.default_shift = data.shift
+    user.default_days = data.days
+    user.default_location_id = data.location_id
+    db.commit()
+    return _defaults(user)
+
+
 @router.put("/{user_id}/preferences", response_model=UserOut)
 def set_preferences(user_id: int, data: PreferencesIn, db: Session = Depends(get_db), me: User = Depends(current_user)):
     # Employees may edit only their own preferences; managers may edit anyone's.
@@ -43,8 +72,7 @@ def set_preferences(user_id: int, data: PreferencesIn, db: Session = Depends(get
     user = db.get(User, user_id)
     if not user:
         raise HTTPException(404, "User not found")
-    if data.location_id is not None and not db.get(Location, data.location_id):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Unknown location")
+    _check_choices(db, data.shift, data.location_id)
     user.preferred_location_id = data.location_id
     user.preferred_shift = data.shift
     user.preferred_days = data.days

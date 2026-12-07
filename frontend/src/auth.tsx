@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, ReactNode, useCallback, useContext, useMemo, useSyncExternalStore } from "react";
+import { toast } from "sonner";
 import { api, getToken, setToken, subscribeToken, User } from "./api";
 
 interface AuthCtx {
@@ -18,7 +19,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
   // Whenever the token changes (sign in/out, expired session, another tab), drop everything cached for the
   // previous session before React re-renders, so one user's data is never shown to the next.
-  const subscribe = useCallback((onChange: () => void) => subscribeToken(() => { qc.clear(); onChange(); }), [qc]);
+  const subscribe = useCallback((onChange: () => void) => subscribeToken(() => {
+    qc.clear();
+    if (!getToken()) toast.dismiss(); // messages can name people; don't leave them up on the signed-out screen
+    onChange();
+  }), [qc]);
   const token = useSyncExternalStore(subscribe, getToken);
 
   const me = useQuery({ queryKey: ["me", token], queryFn: api.me, enabled: !!token, retry: false });

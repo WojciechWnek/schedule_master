@@ -1,9 +1,12 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyboardEvent, useMemo, useState } from "react";
-import { api, AutoScheduleResult, ScheduleMode, User } from "../api";
+import { DragEvent, KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+import { api, ApiError, Shift, ShiftInput, User } from "../api";
 import { useAuth } from "../auth";
+import AutoScheduleDialog from "../components/AutoScheduleDialog";
+import ConfirmButton from "../components/ConfirmButton";
 import { addDays, sameDay, startOfWeek } from "../dates";
-import { hoursInWeek, Segment, segmentKey, segmentsByCell } from "../schedule";
+import { hoursInWeek, movedShift, Segment, segmentKey, segmentsByCell } from "../schedule";
 import ShiftDialog, { DialogState } from "./ShiftDialog";
 
 const DAY_MS = 86_400_000;
@@ -15,10 +18,7 @@ const onActivate = (fn: () => void) => (e: KeyboardEvent) => {
   if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); fn(); }
 };
 
-const MODES: { value: ScheduleMode; name: string; help: string }[] = [
-  { value: "preferences", name: "Follow preferences", help: "Schedules everyone exactly on their preferred shift and days." },
-  { value: "coverage", name: "Ensure coverage", help: "Follows preferences, then fills gaps so every shift (1st and 2nd, every day) has at least one person." },
-];
+interface Move { id: number; to: ShiftInput; from: ShiftInput; isUndo?: boolean }
 
 export default function Schedule() {
   const qc = useQueryClient();
@@ -26,48 +26,96 @@ export default function Schedule() {
   const isManager = user?.role === "manager";
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
   const [dialog, setDialog] = useState<DialogState | null>(null);
-  const [autoOpen, setAutoOpen] = useState(false);
-  const [mode, setMode] = useState<ScheduleMode>("preferences");
-  const [result, setResult] = useState<AutoScheduleResult | null>(null);
-  const [autoError, setAutoError] = useState("");
-  const auto = useMutation({
-    mutationFn: () => api.autoSchedule(weekStart, mode),
-    onSuccess: (r) => { setResult(r); setAutoError(""); qc.invalidateQueries({ queryKey: ["shifts"] }); },
-    onError: (e: Error) => { setResult(null); setAutoError(e.message); },
-  });
-  // Result of the last "copy previous week" / "clear week", shown until dismissed or the week changes.
-  const [report, setReport] = useState<{ title: string; skipped: string[] } | null>(null);
+  // The copy report doesn't time out, so remember it to close it once it no longer describes what's on screen. A new
+  // id each time: sonner swallows a toast that reuses the id of one just dismissed.
+  const copyReport = useRef<string | number>();
+  const dismissCopyReport = useCallback(() => { if (copyReport.current !== undefined) toast.dismiss(copyReport.current); }, []);
+  useEffect(() => dismissCopyReport, [dismissCopyReport]); // on leaving the page
   const copy = useMutation({
     mutationFn: () => api.copyWeek(addDays(weekStart, -7), weekStart),
     onSuccess: (r) => {
-      setReport({ title: r.created.length || r.skipped.length ? `Copied ${r.created.length} shift(s) from the previous week as drafts. Publish the week when it's ready for employees.` : "The previous week has no shifts to copy.", skipped: r.skipped });
       qc.invalidateQueries({ queryKey: ["shifts"] });
+      if (!r.created.length && !r.skipped.length) { toast.info("The previous week has no shifts to copy."); return; }
+      const title = `Copied ${r.created.length} shift(s) from the previous week as drafts. Publish the week when it's ready for employees.`;
+      if (!r.skipped.length) { toast.success(title); return; }
+      // The skipped list needs reading, so this one stays until closed, the next copy, or the week changes.
+      copyReport.current = toast.warning(title, {
+        duration: Infinity,
+        description: <><strong>Skipped:</strong><ul className="toast-list">{r.skipped.map((m) => <li key={m}>{m}</li>)}</ul></>,
+      });
     },
-    onError: (e: Error) => setReport({ title: `Couldn't copy: ${e.message}`, skipped: [] }),
+    onError: (e: Error) => toast.error(`Couldn't copy: ${e.message}`),
   });
   const clear = useMutation({
     mutationFn: () => api.clearWeek(weekStart),
-    onSuccess: (r) => { setReport({ title: `Deleted ${r.deleted} shift(s).`, skipped: [] }); qc.invalidateQueries({ queryKey: ["shifts"] }); },
-    onError: (e: Error) => setReport({ title: `Couldn't clear the week: ${e.message}`, skipped: [] }),
+    onSuccess: (r) => { toast.success(`Deleted ${r.deleted} shift(s).`); qc.invalidateQueries({ queryKey: ["shifts"] }); },
+    onError: (e: Error) => toast.error(`Couldn't clear the week: ${e.message}`),
   });
   const publish = useMutation({
     mutationFn: (published: boolean) => api.publishWeek(weekStart, published),
     onSuccess: (r, published) => {
-      setReport({ title: published ? `Published ${r.changed} shift(s). Employees can see them now.` : `Moved ${r.changed} shift(s) back to draft. Employees can't see them.`, skipped: [] });
+      toast.success(published ? `Published ${r.changed} shift(s). Employees can see them now.` : `Moved ${r.changed} shift(s) back to draft. Employees can't see them.`);
       qc.invalidateQueries({ queryKey: ["shifts"] });
     },
-    onError: (e: Error) => setReport({ title: `Couldn't update the week: ${e.message}`, skipped: [] }),
+    onError: (e: Error) => toast.error(`Couldn't update the week: ${e.message}`),
   });
-  const [exportError, setExportError] = useState("");
   const exportWeek = useMutation({
     mutationFn: (kind: "csv" | "ics") => api.exportShifts(kind, weekStart, addDays(weekStart, 7)),
-    onMutate: () => setExportError(""),
-    onError: (e: Error) => setExportError(e.message),
+    onError: (e: Error) => toast.error(`Couldn't export: ${e.message}`),
   });
+  // Drag and drop (managers): the shift being dragged, and the cell it is currently over. The dragged shift is a ref,
+  // not state, so cells accept it from the very first drag event instead of only after a re-render.
+  const dragged = useRef<{ shift: Shift; dayIndex: number } | null>(null);
+  const [dropCell, setDropCell] = useState<string | null>(null);
+  const undoToast = useRef<string | number>();
+  const dismissUndo = () => { if (undoToast.current !== undefined) toast.dismiss(undoToast.current); };
+  const move = useMutation({
+    mutationFn: (m: Move) => api.updateShift(m.id, m.to),
+    // Show the shift in its new place straight away; put it back if the server refuses.
+    onMutate: async (m) => {
+      dismissUndo(); // an older Undo would now restore the wrong state
+      await qc.cancelQueries({ queryKey: ["shifts"] });
+      const key = ["shifts", weekStart.toISOString()];
+      const before = qc.getQueryData<Shift[]>(key);
+      qc.setQueryData<Shift[]>(key, (list) => list?.map((s) => (s.id === m.id ? { ...s, ...m.to } : s)));
+      return { key, before };
+    },
+    onSuccess: (saved, m) => {
+      if (m.isUndo) { toast.success("Move undone."); return; }
+      const options = { duration: 8000, action: { label: "Undo", onClick: () => move.mutate({ id: m.id, to: m.from, from: m.to, isUndo: true }) } };
+      undoToast.current = saved.warnings.length
+        ? toast.warning("Shift moved, with warnings", { ...options, description: saved.warnings.join(". ") })
+        : toast.success(saved.published ? "Shift moved. Employees see the change now." : "Draft shift moved.", options);
+    },
+    onError: (e: Error, _, context) => {
+      if (context) qc.setQueryData(context.key, context.before);
+      const other = (e as ApiError).detail as { conflicting_shift?: Shift } | undefined;
+      const c = other?.conflicting_shift;
+      toast.error(`Couldn't move the shift: ${e.message}`, c && { description: `${new Date(c.start).toLocaleString()} – ${new Date(c.end).toLocaleString()}` });
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ["shifts"] }),
+  });
+  const dragOver = (e: DragEvent, u: User, cell: string) => {
+    if (!dragged.current || !u.is_active) return; // the server rejects shifts for inactive people
+    e.preventDefault(); // "you can drop here"
+    e.dataTransfer.dropEffect = "move";
+    setDropCell(cell);
+  };
+  const drop = (e: DragEvent, u: User, dayIndex: number) => {
+    const source = dragged.current;
+    dragged.current = null;
+    setDropCell(null);
+    if (!source || !u.is_active) return;
+    e.preventDefault();
+    const { shift } = source;
+    const dayDelta = dayIndex - source.dayIndex;
+    if (dayDelta === 0 && u.id === shift.employee_id) return;
+    move.mutate({ id: shift.id, to: movedShift(shift, u.id, dayDelta), from: movedShift(shift, shift.employee_id, 0) });
+  };
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart]);
   const weekEnd = addDays(weekStart, 7);
-  // Switching weeks clears the previous week's auto-schedule report, which no longer describes what's on screen.
-  const goToWeek = (d: Date) => { setWeekStart(d); setResult(null); setAutoError(""); setReport(null); };
+  // Switching weeks closes the previous week's copy report, which no longer describes what's on screen.
+  const goToWeek = (d: Date) => { setWeekStart(d); dismissCopyReport(); };
 
   const usersQ = useQuery({ queryKey: ["users"], queryFn: api.users });
   const shiftsQ = useQuery({
@@ -82,14 +130,14 @@ export default function Schedule() {
   const startingThis = shifts.filter((s) => +new Date(s.start) >= +weekStart && +new Date(s.start) < +weekEnd);
   const startingThisWeek = startingThis.length;
   const drafts = startingThis.filter((s) => !s.published).length; // only managers receive drafts from the API
-  const weekBusy = shiftsQ.isPlaceholderData || copy.isPending || clear.isPending || publish.isPending;
+  const weekBusy = shiftsQ.isPlaceholderData || copy.isPending || clear.isPending || publish.isPending || move.isPending;
   const rows: User[] = users.filter((u) => u.is_active || shifts.some((s) => s.employee_id === u.id));
 
   // Group once per data/week change instead of re-filtering every cell on every render.
   const cells = useMemo(() => segmentsByCell(shifts, days), [shifts, days]);
   const hours = useMemo(() => hoursInWeek(shifts, days), [shifts, days]);
 
-  const openShift = (u: User, seg: Segment) => setDialog({ employeeId: u.id, date: days[seg.dayIndex], shift: seg.shift });
+  const openShift = (u: User, seg: Segment) => { dismissUndo(); setDialog({ employeeId: u.id, date: days[seg.dayIndex], shift: seg.shift }); };
 
   return (
     <div>
@@ -106,56 +154,31 @@ export default function Schedule() {
         {isManager && (
           <div className="actions" style={{ marginLeft: "auto" }}>
             {drafts > 0
-              ? <button className="primary" disabled={weekBusy} onClick={() => { setReport(null); publish.mutate(true); }}>{publish.isPending ? "Publishing…" : `Publish ${drafts} draft shift${drafts === 1 ? "" : "s"}`}</button>
-              : startingThisWeek > 0 && <button disabled={weekBusy} onClick={() => { if (confirm(`Take all ${startingThisWeek} shift(s) that start this week back to draft? Employees will stop seeing them.`)) { setReport(null); publish.mutate(false); } }}>{publish.isPending ? "Updating…" : "Unpublish week"}</button>}
-            <button disabled={weekBusy} onClick={() => { setReport(null); copy.mutate(); }}>{copy.isPending ? "Copying…" : "Copy previous week"}</button>
-            <button className="danger" disabled={weekBusy || startingThisWeek === 0}
-                    onClick={() => { if (confirm(`Delete all ${startingThisWeek} shift(s) that start this week? This cannot be undone.`)) { setReport(null); clear.mutate(); } }}>
+              ? <button className="primary" disabled={weekBusy} onClick={() => publish.mutate(true)}>{publish.isPending ? "Publishing…" : `Publish ${drafts} draft shift${drafts === 1 ? "" : "s"}`}</button>
+              : startingThisWeek > 0 && (
+                <ConfirmButton disabled={weekBusy} title="Unpublish this week?" confirmLabel="Unpublish" onConfirm={() => publish.mutate(false)}
+                               description={`All ${startingThisWeek} shift(s) that start this week go back to draft. Employees will stop seeing them.`}>
+                  {publish.isPending ? "Updating…" : "Unpublish week"}
+                </ConfirmButton>
+              )}
+            <button disabled={weekBusy} onClick={() => { dismissCopyReport(); copy.mutate(); }}>{copy.isPending ? "Copying…" : "Copy previous week"}</button>
+            <ConfirmButton className="danger" disabled={weekBusy || startingThisWeek === 0} destructive title="Clear this week?" confirmLabel="Delete shifts"
+                           description={`All ${startingThisWeek} shift(s) that start this week will be deleted. This cannot be undone.`}
+                           onConfirm={() => clear.mutate()}>
               {clear.isPending ? "Clearing…" : "Clear week"}
-            </button>
-            <button className="primary" aria-expanded={autoOpen} onClick={() => { setAutoOpen(!autoOpen); setResult(null); setAutoError(""); }}>Auto-schedule</button>
+            </ConfirmButton>
+            <AutoScheduleDialog weekStart={weekStart} />
           </div>
         )}
       </div>
-      {exportError && <p className="error" role="alert">Couldn't export: {exportError}</p>}
       {loadError && (
         <div className="card load-error" role="alert">
           <p className="error">Couldn't load the schedule: {loadError.message}</p>
           <button onClick={() => { void usersQ.refetch(); void shiftsQ.refetch(); }}>Try again</button>
         </div>
       )}
-      {report && (
-        <div className="card" role="status">
-          <p>{report.title}</p>
-          {report.skipped.length > 0 && <><strong>Skipped:</strong><ul>{report.skipped.map((m) => <li key={m}>{m}</li>)}</ul></>}
-          <button onClick={() => setReport(null)}>Dismiss</button>
-        </div>
-      )}
-      {isManager && autoOpen && (
-        <div className="card">
-          <h3>Auto-schedule this week</h3>
-          {MODES.map((m) => (
-            <div key={m.value} className="mode">
-              <label>
-                <input type="radio" name="mode" checked={mode === m.value} onChange={() => { setMode(m.value); setResult(null); }} /> <strong>{m.name}</strong>
-              </label>
-              <small>{m.help}</small>
-            </div>
-          ))}
-          <p className="note">1st shift 06:00–14:00, 2nd shift 14:00–22:00. Existing shifts are never changed; overlapping ones are skipped.</p>
-          <button className="primary" disabled={auto.isPending} onClick={() => auto.mutate()}>{auto.isPending ? "Scheduling…" : "Run"}</button>
-          {autoError && <p className="error" role="alert">{autoError}</p>}
-          {result && (
-            <div>
-              <p>Created {result.created.length} shift(s) as drafts. Publish the week when it's ready for employees.</p>
-              {result.uncovered.length > 0 && <><strong>Not covered:</strong><ul>{result.uncovered.map((m) => <li key={m}>{m}</li>)}</ul></>}
-              {result.skipped.length > 0 && <><strong>Skipped:</strong><ul>{result.skipped.map((m) => <li key={m}>{m}</li>)}</ul></>}
-            </div>
-          )}
-        </div>
-      )}
       <div className="grid-wrap" aria-busy={shiftsQ.isFetching} style={shiftsQ.isPlaceholderData ? { opacity: 0.55 } : undefined}>
-        <table className="grid">
+        <table className="week">
           <caption className="sr-only">Weekly schedule, {days[0].toLocaleDateString()} to {days[6].toLocaleDateString()}</caption>
           <thead>
             <tr>
@@ -172,10 +195,17 @@ export default function Schedule() {
             {rows.map((u) => (
               <tr key={u.id}>
                 <th scope="row" className="rowhead">{u.name}</th>
-                {days.map((d, di) => (
-                  <td key={+d} data-label={d.toLocaleDateString([], { weekday: "long" })} className={isManager ? "clickable" : ""}
-                      onClick={() => isManager && setDialog({ employeeId: u.id, date: d })}>
-                    {(cells.get(segmentKey(u.id, di)) ?? []).map((seg) => {
+                {days.map((d, di) => {
+                  const cell = segmentKey(u.id, di);
+                  return (
+                  <td key={+d} data-label={d.toLocaleDateString([], { weekday: "long" })}
+                      className={(isManager ? "clickable" : "") + (dropCell === cell ? " drop-target" : "")}
+                      onClick={() => isManager && setDialog({ employeeId: u.id, date: d })}
+                      onDragEnter={(e) => dragOver(e, u, cell)}
+                      onDragOver={(e) => dragOver(e, u, cell)}
+                      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropCell((c) => (c === cell ? null : c)); }}
+                      onDrop={(e) => drop(e, u, di)}>
+                    {(cells.get(cell) ?? []).map((seg) => {
                       const s = seg.shift;
                       const warnings = s.warnings ?? [];
                       const label = `${u.name}, ${longDay(d)}, ${hm(s.start)} to ${hm(s.end)}${s.position ? `, ${s.position}` : ""}`;
@@ -183,6 +213,13 @@ export default function Schedule() {
                       return (
                         <div key={`${s.id}-${di}`} className={"shift" + (warnings.length ? " flagged" : "") + (isManager && !s.published ? " draft" : "")} title={[s.position, ...warnings].filter(Boolean).join("\n")}
                              {...(isManager ? { role: "button", tabIndex: 0, "aria-label": `Edit shift: ${label}${s.published ? "" : ", draft, not visible to employees"}`, onKeyDown: onActivate(open) } : {})}
+                             draggable={isManager && !weekBusy}
+                             onDragStart={(e) => {
+                               e.dataTransfer.effectAllowed = "move";
+                               e.dataTransfer.setData("text/plain", label); // Firefox won't start a drag without data
+                               dragged.current = { shift: s, dayIndex: di };
+                             }}
+                             onDragEnd={() => { dragged.current = null; setDropCell(null); }}
                              onClick={(e) => { e.stopPropagation(); if (isManager) open(); }}>
                           {hm(s.start)}–{hm(s.end)}
                           {(seg.fromPrev || seg.toNext) && <small>{seg.fromPrev ? "from previous day" : "continues next day"}</small>}
@@ -196,7 +233,8 @@ export default function Schedule() {
                     {isManager && <button type="button" className="cell-add" aria-label={`Add shift for ${u.name} on ${longDay(d)}`}
                                           onClick={(e) => { e.stopPropagation(); setDialog({ employeeId: u.id, date: d }); }}>+</button>}
                   </td>
-                ))}
+                  );
+                })}
                 <td className="hours" data-label="Hours">{(hours.get(u.id) ?? 0).toFixed(1)}</td>
               </tr>
             ))}

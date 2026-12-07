@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Shift } from "./api";
 import { addDays } from "./dates";
-import { hoursInWeek, segmentKey, segmentsByCell } from "./schedule";
+import { hoursInWeek, movedShift, segmentKey, segmentsByCell } from "./schedule";
 
 const WEEK = Array.from({ length: 7 }, (_, i) => addDays(new Date(2030, 0, 7), i)); // Mon 7 Jan .. Sun 13 Jan, local midnights
 
@@ -72,5 +72,23 @@ describe("hoursInWeek", () => {
 
   it("ignores shifts entirely outside the week", () => {
     expect(hoursInWeek([shift(1, new Date(2030, 0, 20, 9), new Date(2030, 0, 20, 17))], WEEK).size).toBe(0);
+  });
+});
+
+describe("movedShift", () => {
+  const local = (iso: string) => { const d = new Date(iso); return [d.getDate(), d.getHours(), d.getMinutes()]; };
+
+  it("changes the day and employee, keeping times and position", () => {
+    const s = { ...shift(1, new Date(2030, 0, 8, 22), new Date(2030, 0, 9, 6)), position: "Bar" };
+    const moved = movedShift(s, 2, 3);
+    expect([moved.employee_id, moved.position]).toEqual([2, "Bar"]);
+    expect(local(moved.start)).toEqual([11, 22, 0]);
+    expect(local(moved.end)).toEqual([12, 6, 0]);
+  });
+
+  it("keeps wall-clock times across the DST change", () => {
+    const moved = movedShift(shift(1, new Date(2030, 2, 29, 9), new Date(2030, 2, 29, 17)), 1, 3); // Fri -> Mon
+    expect(local(moved.start)).toEqual([1, 9, 0]);
+    expect(local(moved.end)).toEqual([1, 17, 0]);
   });
 });

@@ -3,7 +3,11 @@ import { toOffsetISO } from "./dates";
 const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
 export type Role = "manager" | "employee";
-export interface User { id: number; email: string; name: string; role: Role; is_active: boolean; preferred_shift: 1 | 2 | null; preferred_days: number[] | null; preferred_location_id: number | null }
+export interface User { id: number; email: string; name: string; role: Role; is_active: boolean; preferred_shift: number | null; preferred_days: number[] | null; preferred_location_id: number | null }
+/** Manager-only default preferences of one user (edited on the Employees page). */
+export interface Defaults { user_id: number; shift: number | null; days: number[] | null; location_id: number | null }
+export interface ShiftType { id: number; name: string; start_time: string; end_time: string } // "HH:MM"
+export type ShiftTypeInput = Omit<ShiftType, "id">;
 export interface Location { id: number; name: string }
 export interface Shift { id: number; employee_id: number; start: string; end: string; position: string; published: boolean; warnings: string[] }
 export interface ShiftInput { employee_id: number; start: string; end: string; position: string }
@@ -87,8 +91,15 @@ export const api = {
     request<User>("/users", { method: "POST", body: JSON.stringify(u) }),
   updateUser: (id: number, u: Partial<{ name: string; password: string; role: Role; is_active: boolean }>) =>
     request<User>(`/users/${id}`, { method: "PATCH", body: JSON.stringify(u) }),
-  setPreferences: (id: number, p: { shift: 1 | 2; days: number[]; location_id: number | null }) =>
+  setPreferences: (id: number, p: { shift: number; days: number[]; location_id: number | null }) =>
     request<User>(`/users/${id}/preferences`, { method: "PUT", body: JSON.stringify(p) }),
+  defaults: () => request<Defaults[]>("/users/defaults"),
+  setDefaults: (id: number, d: Omit<Defaults, "user_id">) =>
+    request<Defaults>(`/users/${id}/defaults`, { method: "PUT", body: JSON.stringify(d) }),
+  shiftTypes: () => request<ShiftType[]>("/shift-types"),
+  createShiftType: (t: ShiftTypeInput) => request<ShiftType>("/shift-types", { method: "POST", body: JSON.stringify(t) }),
+  updateShiftType: (id: number, t: ShiftTypeInput) => request<ShiftType>(`/shift-types/${id}`, { method: "PUT", body: JSON.stringify(t) }),
+  deleteShiftType: (id: number) => request<void>(`/shift-types/${id}`, { method: "DELETE" }),
   locations: () => request<Location[]>("/locations"),
   createLocation: (name: string) => request<Location>("/locations", { method: "POST", body: JSON.stringify({ name }) }),
   renameLocation: (id: number, name: string) =>

@@ -1,29 +1,30 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FormEvent, useState } from "react";
+import { toast } from "sonner";
 import { api } from "../api";
 import { useAuth } from "../auth";
+import { shiftHours, useShiftTypes } from "../shiftTypes";
 
 export const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const DAYS_REQUIRED = 5;
+export const DAYS_REQUIRED = 5;
 
 export default function Preferences() {
   const { user } = useAuth();
   const qc = useQueryClient();
-  const [shift, setShift] = useState<1 | 2>(user?.preferred_shift ?? 1);
+  const [picked, setShift] = useState<number | null>(user?.preferred_shift ?? null);
+  const shiftTypes = useShiftTypes().data ?? [];
+  const shift = (shiftTypes.find((t) => t.id === picked) ?? shiftTypes[0])?.id ?? null; // the first one until they choose
   const [days, setDays] = useState<number[]>(user?.preferred_days ?? [0, 1, 2, 3, 4]);
   const { data: locations = [] } = useQuery({ queryKey: ["locations"], queryFn: api.locations });
   const [locationId, setLocationId] = useState<number | null>(user?.preferred_location_id ?? null);
-  const [msg, setMsg] = useState("");
-  const [error, setError] = useState("");
 
   const save = useMutation({
-    mutationFn: () => api.setPreferences(user!.id, { shift, days, location_id: locationId }),
-    onSuccess: () => { setError(""); setMsg("Preferences saved."); qc.invalidateQueries({ queryKey: ["me"] }); qc.invalidateQueries({ queryKey: ["users"] }); },
-    onError: (e: Error) => { setMsg(""); setError(e.message); },
+    mutationFn: () => api.setPreferences(user!.id, { shift: shift!, days, location_id: locationId }),
+    onSuccess: () => { toast.success("Preferences saved."); qc.invalidateQueries({ queryKey: ["me"] }); qc.invalidateQueries({ queryKey: ["users"] }); },
+    onError: (e: Error) => toast.error(e.message),
   });
 
   const toggleDay = (d: number) => {
-    setMsg("");
     setDays((cur) => (cur.includes(d) ? cur.filter((x) => x !== d) : [...cur, d]));
   };
   const submit = (e: FormEvent) => { e.preventDefault(); save.mutate(); };
@@ -34,8 +35,9 @@ export default function Preferences() {
       <form className="prefs" onSubmit={submit}>
         <h2 style={{ marginTop: 24 }}>Preferred shift</h2>
         <div className="chips">
-          <label className="chip"><input type="radio" name="shift" checked={shift === 1} onChange={() => setShift(1)} /> 1st shift, 06:00–14:00</label>
-          <label className="chip"><input type="radio" name="shift" checked={shift === 2} onChange={() => setShift(2)} /> 2nd shift, 14:00–22:00</label>
+          {shiftTypes.map((t) => (
+            <label key={t.id} className="chip"><input type="radio" name="shift" checked={shift === t.id} onChange={() => setShift(t.id)} /> {t.name}, {shiftHours(t)}</label>
+          ))}
         </div>
         <h2>Preferred working days (choose {DAYS_REQUIRED})</h2>
         <div className="chips">
@@ -47,13 +49,11 @@ export default function Preferences() {
         </div>
         <p className="note" aria-live="polite">{days.length} of {DAYS_REQUIRED} selected</p>
         <h2>Preferred location (optional)</h2>
-        <select style={{ maxWidth: 320 }} value={locationId ?? ""} onChange={(e) => { setMsg(""); setLocationId(e.target.value ? Number(e.target.value) : null); }}>
+        <select style={{ maxWidth: 320 }} value={locationId ?? ""} onChange={(e) => setLocationId(e.target.value ? Number(e.target.value) : null)}>
           <option value="">No preference</option>
           {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
         </select>
-        {error && <p className="error" role="alert">{error}</p>}
-        {msg && <p role="status">{msg}</p>}
-        <div><button className="primary" disabled={days.length !== DAYS_REQUIRED || save.isPending}>Save preferences</button></div>
+        <div><button className="primary" disabled={shift === null || days.length !== DAYS_REQUIRED || save.isPending}>Save preferences</button></div>
       </form>
     </div>
   );

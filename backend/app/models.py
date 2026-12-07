@@ -20,6 +20,20 @@ class Location(Base):
     name: Mapped[str] = mapped_column(String(120), unique=True)
 
 
+class ShiftType(Base):
+    """A named shift (e.g. "1st shift", 06:00–14:00), configured by managers. People prefer one; auto-schedule fills them.
+
+    Times are wall-clock "HH:MM" in the scheduling manager's time zone; an end at or before the start is the next day.
+    Shifts on the calendar store their own start and end, so editing or deleting a type never changes them.
+    """
+    __tablename__ = "shift_types"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(60), unique=True)
+    start_time: Mapped[str] = mapped_column(String(5))
+    end_time: Mapped[str] = mapped_column(String(5))
+
+
 class User(Base):
     __tablename__ = "users"
 
@@ -31,13 +45,27 @@ class User(Base):
     is_active: Mapped[bool] = mapped_column(default=True)
     # Carried in every JWT; bumped when the password changes or is reset, which signs the user out everywhere else.
     token_version: Mapped[int] = mapped_column(default=0, server_default="0")
-    # Scheduling preferences (null = not set). Shift is 1 (first) or 2 (second);
+    # Scheduling preferences (null = not set). Shift is a shift_types id;
     # days are 5 distinct weekday numbers, Monday=0 .. Sunday=6.
-    preferred_shift: Mapped[int | None] = mapped_column(nullable=True)
+    preferred_shift: Mapped[int | None] = mapped_column(ForeignKey("shift_types.id", ondelete="SET NULL"), nullable=True)
     preferred_days: Mapped[list[int] | None] = mapped_column(JSON, nullable=True)
     # Optional; must be one of the manager-configured locations.
     preferred_location_id: Mapped[int | None] = mapped_column(
         ForeignKey("locations.id", ondelete="SET NULL"), nullable=True)
+    # Defaults a manager sets for this person, used wherever they haven't chosen their own. Manager-only: they are
+    # deliberately not part of UserOut, which employees receive about themselves.
+    default_shift: Mapped[int | None] = mapped_column(ForeignKey("shift_types.id", ondelete="SET NULL"), nullable=True)
+    default_days: Mapped[list[int] | None] = mapped_column(JSON, nullable=True)
+    default_location_id: Mapped[int | None] = mapped_column(
+        ForeignKey("locations.id", ondelete="SET NULL"), nullable=True)
+
+    @property
+    def effective_shift(self) -> int | None:
+        return self.preferred_shift or self.default_shift
+
+    @property
+    def effective_days(self) -> list[int] | None:
+        return self.preferred_days or self.default_days
 
 
 class Shift(Base):
