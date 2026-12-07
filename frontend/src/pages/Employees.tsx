@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Trash2, UserCheck, UserX } from "lucide-react";
 import { FormEvent, useState } from "react";
 import { toast } from "sonner";
 import { api, Role } from "../api";
 import { useAuth } from "../auth";
 import ConfirmButton from "../components/ConfirmButton";
 import EditDefaultsDialog from "../components/EditDefaultsDialog";
+import IconButton from "../components/IconButton";
 import { DAY_NAMES } from "./Preferences";
 import Locations from "./Locations";
 
@@ -72,9 +74,11 @@ export default function Employees() {
                 <div className="actions">
                   {u.role === "employee" && <EditDefaultsDialog user={u} defaults={d} locations={locations} />}
                   {u.id !== me?.id && <>
-                    <button disabled={rowBusy} aria-label={`${u.is_active ? "Deactivate" : "Activate"} ${u.name}`} onClick={() => toggle.mutate({ id: u.id, active: !u.is_active })}>{u.is_active ? "Deactivate" : "Activate"}</button>
-                    <ConfirmButton className="danger" disabled={rowBusy} aria-label={`Delete ${u.name}`} destructive title={`Delete ${u.name}?`} confirmLabel="Delete"
-                                   description="Their account and all their shifts will be deleted. This cannot be undone." onConfirm={() => remove.mutate(u)}>Delete</ConfirmButton>
+                    <IconButton tooltip={u.is_active ? "Deactivate" : "Activate"} disabled={rowBusy} aria-label={`${u.is_active ? "Deactivate" : "Activate"} ${u.name}`} onClick={() => toggle.mutate({ id: u.id, active: !u.is_active })}>
+                      {u.is_active ? <UserX aria-hidden="true" /> : <UserCheck aria-hidden="true" />}
+                    </IconButton>
+                    <ConfirmButton tooltip="Delete" className="danger" disabled={rowBusy} aria-label={`Delete ${u.name}`} destructive title={`Delete ${u.name}?`} confirmLabel="Delete"
+                                   description="Their account and all their shifts will be deleted. This cannot be undone." onConfirm={() => remove.mutate(u)}><Trash2 aria-hidden="true" /></ConfirmButton>
                   </>}
                 </div>
               </td>

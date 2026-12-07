@@ -1,8 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Pencil } from "lucide-react";
 import { FormEvent, useState } from "react";
 import { toast } from "sonner";
 import { api, Defaults, Location, User } from "../api";
 import { DAY_NAMES, DAYS_REQUIRED } from "../pages/Preferences";
+import IconButton from "./IconButton";
 import { Button } from "./ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "./ui/dialog";
 
@@ -35,7 +37,9 @@ export default function EditDefaultsDialog({ user, defaults, locations }: Props)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {/* disabled until the saved defaults have loaded, so saving can't wipe them with an empty form */}
-      <DialogTrigger asChild><button type="button" disabled={!defaults} aria-label={`Edit ${user.name}`}>Edit</button></DialogTrigger>
+      <DialogTrigger asChild>
+        <IconButton tooltip="Edit default preferences" disabled={!defaults} aria-label={`Edit ${user.name}`}><Pencil aria-hidden="true" /></IconButton>
+      </DialogTrigger>
       <DialogContent showCloseButton={false} className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="m-0">Default preferences for {user.name}</DialogTitle>
