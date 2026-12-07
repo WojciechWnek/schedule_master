@@ -103,7 +103,9 @@ table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--rule); }
 th { font-weight: 500; color: var(--muted); font-size: 14px; }
 .form-row { display: flex; gap: 8px; flex-wrap: wrap; } .actions { display: flex; gap: 8px; align-items: center; }
-td.actions { border-bottom: 1px solid var(--rule); }
+/* Never put .actions (or any flex/grid display) on a td or th: the cell leaves the table layout, so its height and
+   bottom border stop matching the row. Wrap the content in a div inside the cell instead. This guards against it. */
+td.actions, th.actions { display: table-cell; }
 .table-wrap { overflow-x: auto; }
 
 /* schedule */

@@ -58,12 +58,14 @@ export default function Employees() {
               <td>{u.preferred_days ? u.preferred_days.map((d) => DAY_NAMES[d]).join(", ") : "—"}</td>
               <td>{locationName(u.preferred_location_id)}</td>
               <td>{u.is_active ? "Active" : "Inactive"}</td>
-              <td className="actions">
-                {u.id !== me?.id && <>
-                  <button disabled={rowBusy} aria-label={`${u.is_active ? "Deactivate" : "Activate"} ${u.name}`} onClick={() => toggle.mutate({ id: u.id, active: !u.is_active })}>{u.is_active ? "Deactivate" : "Activate"}</button>
-                  <ConfirmButton className="danger" disabled={rowBusy} aria-label={`Delete ${u.name}`} destructive title={`Delete ${u.name}?`} confirmLabel="Delete"
-                                 description="Their account and all their shifts will be deleted. This cannot be undone." onConfirm={() => remove.mutate(u)}>Delete</ConfirmButton>
-                </>}
+              <td>
+                <div className="actions">
+                  {u.id !== me?.id && <>
+                    <button disabled={rowBusy} aria-label={`${u.is_active ? "Deactivate" : "Activate"} ${u.name}`} onClick={() => toggle.mutate({ id: u.id, active: !u.is_active })}>{u.is_active ? "Deactivate" : "Activate"}</button>
+                    <ConfirmButton className="danger" disabled={rowBusy} aria-label={`Delete ${u.name}`} destructive title={`Delete ${u.name}?`} confirmLabel="Delete"
+                                   description="Their account and all their shifts will be deleted. This cannot be undone." onConfirm={() => remove.mutate(u)}>Delete</ConfirmButton>
+                  </>}
+                </div>
               </td>
             </tr>
           ))}

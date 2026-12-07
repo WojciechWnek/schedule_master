@@ -28,10 +28,12 @@ export default function Locations() {
           {locations.map((l) => (
             <tr key={l.id}>
               <td>{l.name}</td>
-              <td className="actions">
-                <RenameButton title="Rename location" name={l.name} onRename={(n) => rename.mutate({ id: l.id, name: n })} />
-                <ConfirmButton className="danger" destructive title={`Delete ${l.name}?`} confirmLabel="Delete"
-                               description="Employees who preferred it will have no location preference." onConfirm={() => remove.mutate(l)}>Delete</ConfirmButton>
+              <td>
+                <div className="actions">
+                  <RenameButton title="Rename location" name={l.name} onRename={(n) => rename.mutate({ id: l.id, name: n })} />
+                  <ConfirmButton className="danger" destructive title={`Delete ${l.name}?`} confirmLabel="Delete"
+                                 description="Employees who preferred it will have no location preference." onConfirm={() => remove.mutate(l)}>Delete</ConfirmButton>
+                </div>
               </td>
             </tr>
           ))}
