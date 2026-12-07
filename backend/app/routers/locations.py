@@ -49,5 +49,6 @@ def delete_location(location_id: int, db: Session = Depends(get_db)):
         raise HTTPException(404, "Location not found")
     # Clear it from users explicitly (don't rely on the FK's ON DELETE SET NULL; SQLite doesn't enforce FKs).
     db.execute(update(User).where(User.preferred_location_id == location_id).values(preferred_location_id=None))
+    db.execute(update(User).where(User.default_location_id == location_id).values(default_location_id=None))
     db.delete(loc)
     db.commit()

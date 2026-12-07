@@ -38,6 +38,20 @@ class User(Base):
     # Optional; must be one of the manager-configured locations.
     preferred_location_id: Mapped[int | None] = mapped_column(
         ForeignKey("locations.id", ondelete="SET NULL"), nullable=True)
+    # Defaults a manager sets for this person, used wherever they haven't chosen their own. Manager-only: they are
+    # deliberately not part of UserOut, which employees receive about themselves.
+    default_shift: Mapped[int | None] = mapped_column(nullable=True)
+    default_days: Mapped[list[int] | None] = mapped_column(JSON, nullable=True)
+    default_location_id: Mapped[int | None] = mapped_column(
+        ForeignKey("locations.id", ondelete="SET NULL"), nullable=True)
+
+    @property
+    def effective_shift(self) -> int | None:
+        return self.preferred_shift or self.default_shift
+
+    @property
+    def effective_days(self) -> list[int] | None:
+        return self.preferred_days or self.default_days
 
 
 class Shift(Base):

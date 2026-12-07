@@ -54,14 +54,15 @@ def auto_schedule(db: Session, week_start: datetime, mode: ScheduleMode, manager
         roster.add(emp.id, start, end)  # later overlap/hour/coverage checks see it
         created.append(shift)
 
-    # Phase 1 (both modes): each person's preferred shift on each preferred day.
+    # Phase 1 (both modes): each person's preferred shift on each preferred day, falling back to the manager's defaults.
     for emp in employees:
-        if not emp.preferred_shift or not emp.preferred_days:
+        shift_no, days = emp.effective_shift, emp.effective_days
+        if not shift_no or not days:
             skipped.append(f"{emp.name}: no preferences set")
             continue
-        for day in sorted(emp.preferred_days):
-            start, end = windows[(day, emp.preferred_shift)]
-            label = f"{emp.name} {DAY_NAMES[day]} {SHIFT_NAMES[emp.preferred_shift]}"
+        for day in sorted(days):
+            start, end = windows[(day, shift_no)]
+            label = f"{emp.name} {DAY_NAMES[day]} {SHIFT_NAMES[shift_no]}"
             if roster.overlaps(emp.id, start, end):
                 skipped.append(f"{label}: overlaps an existing shift")
                 continue
@@ -83,7 +84,7 @@ def auto_schedule(db: Session, week_start: datetime, mode: ScheduleMode, manager
                     continue
                 # Prefer people who like this shift, then whoever has the fewest hours this week.
                 best = min(candidates, key=lambda e: (
-                    e.preferred_shift != shift_no, roster.hours(e.id, week_lo, week_hi), e.id))
+                    e.effective_shift != shift_no, roster.hours(e.id, week_lo, week_hi), e.id))
                 add(best, start, end)
 
     db.flush()  # assign ids so the router can serialise the new shifts

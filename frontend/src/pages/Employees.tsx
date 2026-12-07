@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { api, Role } from "../api";
 import { useAuth } from "../auth";
 import ConfirmButton from "../components/ConfirmButton";
+import EditDefaultsDialog from "../components/EditDefaultsDialog";
 import { DAY_NAMES } from "./Preferences";
 import Locations from "./Locations";
 
@@ -13,6 +14,8 @@ export default function Employees() {
   const usersQ = useQuery({ queryKey: ["users"], queryFn: api.users });
   const { data: locations = [] } = useQuery({ queryKey: ["locations"], queryFn: api.locations });
   const users = usersQ.data ?? [];
+  const defaultsQ = useQuery({ queryKey: ["defaults"], queryFn: api.defaults });
+  const defaultsFor = new Map((defaultsQ.data ?? []).map((d) => [d.user_id, d]));
   const locationName = (id: number | null) => locations.find((l) => l.id === id)?.name ?? "—";
   const [form, setForm] = useState({ name: "", email: "", password: "", role: "employee" as Role });
   const refresh = () => qc.invalidateQueries({ queryKey: ["users"] });
@@ -51,15 +54,23 @@ export default function Employees() {
       <div className="table-wrap"><table>
         <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Preferred shift</th><th>Preferred days</th><th>Preferred location</th><th>Status</th><th /></tr></thead>
         <tbody>
-          {users.map((u) => (
+          {users.map((u) => {
+            // What auto-schedule would use: their own choice, otherwise the manager's default (marked as such).
+            const d = defaultsFor.get(u.id);
+            const shift = u.preferred_shift ?? d?.shift ?? null;
+            const days = u.preferred_days ?? d?.days ?? null;
+            const location = u.preferred_location_id ?? d?.location_id ?? null;
+            const isDefault = <small className="note default-tag">(default)</small>;
+            return (
             <tr key={u.id}>
               <th scope="row">{u.name}</th><td>{u.email}</td><td>{u.role}</td>
-              <td>{u.preferred_shift ? <span className={`pill shift-${u.preferred_shift}`}>{u.preferred_shift === 1 ? "1st" : "2nd"} shift</span> : "—"}</td>
-              <td>{u.preferred_days ? <div className="pills">{u.preferred_days.map((d) => <span key={d} className="pill">{DAY_NAMES[d]}</span>)}</div> : "—"}</td>
-              <td>{locationName(u.preferred_location_id)}</td>
+              <td>{shift ? <><span className={`pill shift-${shift}`}>{shift === 1 ? "1st" : "2nd"} shift</span>{!u.preferred_shift && isDefault}</> : "—"}</td>
+              <td>{days ? <><div className="pills">{days.map((day) => <span key={day} className="pill">{DAY_NAMES[day]}</span>)}</div>{!u.preferred_days && isDefault}</> : "—"}</td>
+              <td>{locationName(location)}{location !== null && !u.preferred_location_id && isDefault}</td>
               <td>{u.is_active ? "Active" : "Inactive"}</td>
               <td>
                 <div className="actions">
+                  {u.role === "employee" && <EditDefaultsDialog user={u} defaults={d} locations={locations} />}
                   {u.id !== me?.id && <>
                     <button disabled={rowBusy} aria-label={`${u.is_active ? "Deactivate" : "Activate"} ${u.name}`} onClick={() => toggle.mutate({ id: u.id, active: !u.is_active })}>{u.is_active ? "Deactivate" : "Activate"}</button>
                     <ConfirmButton className="danger" disabled={rowBusy} aria-label={`Delete ${u.name}`} destructive title={`Delete ${u.name}?`} confirmLabel="Delete"
@@ -68,7 +79,8 @@ export default function Employees() {
                 </div>
               </td>
             </tr>
-          ))}
+            );
+          })}
         </tbody>
       </table></div>
       <h2>Add person</h2>

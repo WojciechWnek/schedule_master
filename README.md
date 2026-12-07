@@ -38,6 +38,9 @@ The manager credentials follow `SEED_MANAGER_EMAIL` / `SEED_MANAGER_PASSWORD` in
 - Anyone can sign up from the landing page; self-registered accounts are always employees.
 - Everyone can change their display name and password under **Account**. Changing a password signs the account out on every other device (a manager resetting someone's password does the same).
 
+## Default preferences
+On the **Employees** page, **Edit** sets a person's default shift, working days and location. Only managers can see them. They apply while the employee hasn't chosen their own (the table marks such values "(default)"), and auto-schedule uses them.
+
 ## Exporting
 Everyone has **Export CSV** and **Add to calendar (.ics)** buttons above the grid for the week on screen. Managers get every shift (CSV includes Draft/Published); employees get only their own published shifts. Times in the CSV are in your local time; the calendar file stores UTC so events land at the right time in any calendar app, and re-importing updates events instead of duplicating them.
 

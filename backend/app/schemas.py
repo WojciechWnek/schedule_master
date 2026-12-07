@@ -61,6 +61,33 @@ class LocationOut(BaseModel):
     name: str
 
 
+def _five_days(v: list[int]) -> list[int]:
+    if len(v) != 5 or len(set(v)) != 5:
+        raise ValueError("choose exactly 5 different days")
+    if any(d < 0 or d > 6 for d in v):
+        raise ValueError("days must be between 0 (Monday) and 6 (Sunday)")
+    return sorted(v)
+
+
+class DefaultsIn(BaseModel):
+    """Manager-set defaults. Each field is optional; null clears it."""
+    shift: Literal[1, 2] | None = None
+    days: list[int] | None = Field(default=None, description="Exactly 5 distinct weekdays, Monday=0 .. Sunday=6")
+    location_id: int | None = None
+
+    @field_validator("days")
+    @classmethod
+    def check_days(cls, v: list[int] | None) -> list[int] | None:
+        return None if v is None else _five_days(v)
+
+
+class DefaultsOut(BaseModel):
+    user_id: int
+    shift: int | None
+    days: list[int] | None
+    location_id: int | None
+
+
 class PreferencesIn(BaseModel):
     shift: Literal[1, 2]
     days: list[int] = Field(description="Exactly 5 distinct weekdays, Monday=0 .. Sunday=6")
@@ -69,11 +96,7 @@ class PreferencesIn(BaseModel):
     @field_validator("days")
     @classmethod
     def check_days(cls, v: list[int]) -> list[int]:
-        if len(v) != 5 or len(set(v)) != 5:
-            raise ValueError("choose exactly 5 different days")
-        if any(d < 0 or d > 6 for d in v):
-            raise ValueError("days must be between 0 (Monday) and 6 (Sunday)")
-        return sorted(v)
+        return _five_days(v)
 
 
 class UserUpdate(BaseModel):

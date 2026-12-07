@@ -5,7 +5,7 @@ import { api } from "../api";
 import { useAuth } from "../auth";
 
 export const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const DAYS_REQUIRED = 5;
+export const DAYS_REQUIRED = 5;
 
 export default function Preferences() {
   const { user } = useAuth();
