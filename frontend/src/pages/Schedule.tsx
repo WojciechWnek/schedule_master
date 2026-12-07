@@ -1,8 +1,9 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { api, AutoScheduleResult, ScheduleMode, User } from "../api";
+import { api, User } from "../api";
 import { useAuth } from "../auth";
+import AutoScheduleDialog from "../components/AutoScheduleDialog";
 import ConfirmButton from "../components/ConfirmButton";
 import { addDays, sameDay, startOfWeek } from "../dates";
 import { hoursInWeek, Segment, segmentKey, segmentsByCell } from "../schedule";
@@ -17,30 +18,17 @@ const onActivate = (fn: () => void) => (e: KeyboardEvent) => {
   if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); fn(); }
 };
 
-const MODES: { value: ScheduleMode; name: string; help: string }[] = [
-  { value: "preferences", name: "Follow preferences", help: "Schedules everyone exactly on their preferred shift and days." },
-  { value: "coverage", name: "Ensure coverage", help: "Follows preferences, then fills gaps so every shift (1st and 2nd, every day) has at least one person." },
-];
-
 export default function Schedule() {
   const qc = useQueryClient();
   const { user } = useAuth();
   const isManager = user?.role === "manager";
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
   const [dialog, setDialog] = useState<DialogState | null>(null);
-  const [autoOpen, setAutoOpen] = useState(false);
-  const [mode, setMode] = useState<ScheduleMode>("preferences");
-  const [result, setResult] = useState<AutoScheduleResult | null>(null);
   // The copy report doesn't time out, so remember it to close it once it no longer describes what's on screen. A new
   // id each time: sonner swallows a toast that reuses the id of one just dismissed.
   const copyReport = useRef<string | number>();
   const dismissCopyReport = useCallback(() => { if (copyReport.current !== undefined) toast.dismiss(copyReport.current); }, []);
   useEffect(() => dismissCopyReport, [dismissCopyReport]); // on leaving the page
-  const auto = useMutation({
-    mutationFn: () => api.autoSchedule(weekStart, mode),
-    onSuccess: (r) => { setResult(r); qc.invalidateQueries({ queryKey: ["shifts"] }); },
-    onError: (e: Error) => { setResult(null); toast.error(`Couldn't auto-schedule: ${e.message}`); },
-  });
   const copy = useMutation({
     mutationFn: () => api.copyWeek(addDays(weekStart, -7), weekStart),
     onSuccess: (r) => {
@@ -75,8 +63,8 @@ export default function Schedule() {
   });
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart]);
   const weekEnd = addDays(weekStart, 7);
-  // Switching weeks clears the previous week's auto-schedule report, which no longer describes what's on screen.
-  const goToWeek = (d: Date) => { setWeekStart(d); setResult(null); dismissCopyReport(); };
+  // Switching weeks closes the previous week's copy report, which no longer describes what's on screen.
+  const goToWeek = (d: Date) => { setWeekStart(d); dismissCopyReport(); };
 
   const usersQ = useQuery({ queryKey: ["users"], queryFn: api.users });
   const shiftsQ = useQuery({
@@ -128,7 +116,7 @@ export default function Schedule() {
                            onConfirm={() => clear.mutate()}>
               {clear.isPending ? "Clearing…" : "Clear week"}
             </ConfirmButton>
-            <button className="primary" aria-expanded={autoOpen} onClick={() => { setAutoOpen(!autoOpen); setResult(null); }}>Auto-schedule</button>
+            <AutoScheduleDialog weekStart={weekStart} />
           </div>
         )}
       </div>
@@ -136,28 +124,6 @@ export default function Schedule() {
         <div className="card load-error" role="alert">
           <p className="error">Couldn't load the schedule: {loadError.message}</p>
           <button onClick={() => { void usersQ.refetch(); void shiftsQ.refetch(); }}>Try again</button>
-        </div>
-      )}
-      {isManager && autoOpen && (
-        <div className="card">
-          <h3>Auto-schedule this week</h3>
-          {MODES.map((m) => (
-            <div key={m.value} className="mode">
-              <label>
-                <input type="radio" name="mode" checked={mode === m.value} onChange={() => { setMode(m.value); setResult(null); }} /> <strong>{m.name}</strong>
-              </label>
-              <small>{m.help}</small>
-            </div>
-          ))}
-          <p className="note">1st shift 06:00–14:00, 2nd shift 14:00–22:00. Existing shifts are never changed; overlapping ones are skipped.</p>
-          <button className="primary" disabled={auto.isPending} onClick={() => auto.mutate()}>{auto.isPending ? "Scheduling…" : "Run"}</button>
-          {result && (
-            <div>
-              <p>Created {result.created.length} shift(s) as drafts. Publish the week when it's ready for employees.</p>
-              {result.uncovered.length > 0 && <><strong>Not covered:</strong><ul>{result.uncovered.map((m) => <li key={m}>{m}</li>)}</ul></>}
-              {result.skipped.length > 0 && <><strong>Skipped:</strong><ul>{result.skipped.map((m) => <li key={m}>{m}</li>)}</ul></>}
-            </div>
-          )}
         </div>
       )}
       <div className="grid-wrap" aria-busy={shiftsQ.isFetching} style={shiftsQ.isPlaceholderData ? { opacity: 0.55 } : undefined}>
