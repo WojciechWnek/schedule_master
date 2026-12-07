@@ -1,12 +1,12 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { DragEvent, KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { api, User } from "../api";
+import { api, ApiError, Shift, ShiftInput, User } from "../api";
 import { useAuth } from "../auth";
 import AutoScheduleDialog from "../components/AutoScheduleDialog";
 import ConfirmButton from "../components/ConfirmButton";
 import { addDays, sameDay, startOfWeek } from "../dates";
-import { hoursInWeek, Segment, segmentKey, segmentsByCell } from "../schedule";
+import { hoursInWeek, movedShift, Segment, segmentKey, segmentsByCell } from "../schedule";
 import ShiftDialog, { DialogState } from "./ShiftDialog";
 
 const DAY_MS = 86_400_000;
@@ -17,6 +17,8 @@ const longDay = (d: Date) => d.toLocaleDateString([], { weekday: "long", day: "n
 const onActivate = (fn: () => void) => (e: KeyboardEvent) => {
   if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); fn(); }
 };
+
+interface Move { id: number; to: ShiftInput; from: ShiftInput; isUndo?: boolean }
 
 export default function Schedule() {
   const qc = useQueryClient();
@@ -61,6 +63,55 @@ export default function Schedule() {
     mutationFn: (kind: "csv" | "ics") => api.exportShifts(kind, weekStart, addDays(weekStart, 7)),
     onError: (e: Error) => toast.error(`Couldn't export: ${e.message}`),
   });
+  // Drag and drop (managers): the shift being dragged, and the cell it is currently over. The dragged shift is a ref,
+  // not state, so cells accept it from the very first drag event instead of only after a re-render.
+  const dragged = useRef<{ shift: Shift; dayIndex: number } | null>(null);
+  const [dropCell, setDropCell] = useState<string | null>(null);
+  const undoToast = useRef<string | number>();
+  const dismissUndo = () => { if (undoToast.current !== undefined) toast.dismiss(undoToast.current); };
+  const move = useMutation({
+    mutationFn: (m: Move) => api.updateShift(m.id, m.to),
+    // Show the shift in its new place straight away; put it back if the server refuses.
+    onMutate: async (m) => {
+      dismissUndo(); // an older Undo would now restore the wrong state
+      await qc.cancelQueries({ queryKey: ["shifts"] });
+      const key = ["shifts", weekStart.toISOString()];
+      const before = qc.getQueryData<Shift[]>(key);
+      qc.setQueryData<Shift[]>(key, (list) => list?.map((s) => (s.id === m.id ? { ...s, ...m.to } : s)));
+      return { key, before };
+    },
+    onSuccess: (saved, m) => {
+      if (m.isUndo) { toast.success("Move undone."); return; }
+      const options = { duration: 8000, action: { label: "Undo", onClick: () => move.mutate({ id: m.id, to: m.from, from: m.to, isUndo: true }) } };
+      undoToast.current = saved.warnings.length
+        ? toast.warning("Shift moved, with warnings", { ...options, description: saved.warnings.join(". ") })
+        : toast.success(saved.published ? "Shift moved. Employees see the change now." : "Draft shift moved.", options);
+    },
+    onError: (e: Error, _, context) => {
+      if (context) qc.setQueryData(context.key, context.before);
+      const other = (e as ApiError).detail as { conflicting_shift?: Shift } | undefined;
+      const c = other?.conflicting_shift;
+      toast.error(`Couldn't move the shift: ${e.message}`, c && { description: `${new Date(c.start).toLocaleString()} – ${new Date(c.end).toLocaleString()}` });
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ["shifts"] }),
+  });
+  const dragOver = (e: DragEvent, u: User, cell: string) => {
+    if (!dragged.current || !u.is_active) return; // the server rejects shifts for inactive people
+    e.preventDefault(); // "you can drop here"
+    e.dataTransfer.dropEffect = "move";
+    setDropCell(cell);
+  };
+  const drop = (e: DragEvent, u: User, dayIndex: number) => {
+    const source = dragged.current;
+    dragged.current = null;
+    setDropCell(null);
+    if (!source || !u.is_active) return;
+    e.preventDefault();
+    const { shift } = source;
+    const dayDelta = dayIndex - source.dayIndex;
+    if (dayDelta === 0 && u.id === shift.employee_id) return;
+    move.mutate({ id: shift.id, to: movedShift(shift, u.id, dayDelta), from: movedShift(shift, shift.employee_id, 0) });
+  };
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart]);
   const weekEnd = addDays(weekStart, 7);
   // Switching weeks closes the previous week's copy report, which no longer describes what's on screen.
@@ -79,14 +130,14 @@ export default function Schedule() {
   const startingThis = shifts.filter((s) => +new Date(s.start) >= +weekStart && +new Date(s.start) < +weekEnd);
   const startingThisWeek = startingThis.length;
   const drafts = startingThis.filter((s) => !s.published).length; // only managers receive drafts from the API
-  const weekBusy = shiftsQ.isPlaceholderData || copy.isPending || clear.isPending || publish.isPending;
+  const weekBusy = shiftsQ.isPlaceholderData || copy.isPending || clear.isPending || publish.isPending || move.isPending;
   const rows: User[] = users.filter((u) => u.is_active || shifts.some((s) => s.employee_id === u.id));
 
   // Group once per data/week change instead of re-filtering every cell on every render.
   const cells = useMemo(() => segmentsByCell(shifts, days), [shifts, days]);
   const hours = useMemo(() => hoursInWeek(shifts, days), [shifts, days]);
 
-  const openShift = (u: User, seg: Segment) => setDialog({ employeeId: u.id, date: days[seg.dayIndex], shift: seg.shift });
+  const openShift = (u: User, seg: Segment) => { dismissUndo(); setDialog({ employeeId: u.id, date: days[seg.dayIndex], shift: seg.shift }); };
 
   return (
     <div>
@@ -144,10 +195,17 @@ export default function Schedule() {
             {rows.map((u) => (
               <tr key={u.id}>
                 <th scope="row" className="rowhead">{u.name}</th>
-                {days.map((d, di) => (
-                  <td key={+d} data-label={d.toLocaleDateString([], { weekday: "long" })} className={isManager ? "clickable" : ""}
-                      onClick={() => isManager && setDialog({ employeeId: u.id, date: d })}>
-                    {(cells.get(segmentKey(u.id, di)) ?? []).map((seg) => {
+                {days.map((d, di) => {
+                  const cell = segmentKey(u.id, di);
+                  return (
+                  <td key={+d} data-label={d.toLocaleDateString([], { weekday: "long" })}
+                      className={(isManager ? "clickable" : "") + (dropCell === cell ? " drop-target" : "")}
+                      onClick={() => isManager && setDialog({ employeeId: u.id, date: d })}
+                      onDragEnter={(e) => dragOver(e, u, cell)}
+                      onDragOver={(e) => dragOver(e, u, cell)}
+                      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropCell((c) => (c === cell ? null : c)); }}
+                      onDrop={(e) => drop(e, u, di)}>
+                    {(cells.get(cell) ?? []).map((seg) => {
                       const s = seg.shift;
                       const warnings = s.warnings ?? [];
                       const label = `${u.name}, ${longDay(d)}, ${hm(s.start)} to ${hm(s.end)}${s.position ? `, ${s.position}` : ""}`;
@@ -155,6 +213,13 @@ export default function Schedule() {
                       return (
                         <div key={`${s.id}-${di}`} className={"shift" + (warnings.length ? " flagged" : "") + (isManager && !s.published ? " draft" : "")} title={[s.position, ...warnings].filter(Boolean).join("\n")}
                              {...(isManager ? { role: "button", tabIndex: 0, "aria-label": `Edit shift: ${label}${s.published ? "" : ", draft, not visible to employees"}`, onKeyDown: onActivate(open) } : {})}
+                             draggable={isManager && !weekBusy}
+                             onDragStart={(e) => {
+                               e.dataTransfer.effectAllowed = "move";
+                               e.dataTransfer.setData("text/plain", label); // Firefox won't start a drag without data
+                               dragged.current = { shift: s, dayIndex: di };
+                             }}
+                             onDragEnd={() => { dragged.current = null; setDropCell(null); }}
                              onClick={(e) => { e.stopPropagation(); if (isManager) open(); }}>
                           {hm(s.start)}–{hm(s.end)}
                           {(seg.fromPrev || seg.toNext) && <small>{seg.fromPrev ? "from previous day" : "continues next day"}</small>}
@@ -168,7 +233,8 @@ export default function Schedule() {
                     {isManager && <button type="button" className="cell-add" aria-label={`Add shift for ${u.name} on ${longDay(d)}`}
                                           onClick={(e) => { e.stopPropagation(); setDialog({ employeeId: u.id, date: d }); }}>+</button>}
                   </td>
-                ))}
+                  );
+                })}
                 <td className="hours" data-label="Hours">{(hours.get(u.id) ?? 0).toFixed(1)}</td>
               </tr>
             ))}

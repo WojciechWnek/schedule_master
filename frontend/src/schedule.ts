@@ -1,4 +1,4 @@
-import type { Shift } from "./api";
+import type { Shift, ShiftInput } from "./api";
 import { addDays } from "./dates";
 
 /** The part of a shift that falls on one calendar day (a night shift yields one segment per day it touches). */
@@ -49,4 +49,17 @@ export function hoursInWeek(shifts: Shift[], days: Date[]): Map<number, number> 
     if (ms > 0) hours.set(s.employee_id, (hours.get(s.employee_id) ?? 0) + ms / 3_600_000);
   }
   return hours;
+}
+
+/**
+ * A shift moved by `dayDelta` calendar days to `employeeId`, as an update request body. Start and end keep their
+ * wall-clock times, so a 09:00–17:00 shift stays 09:00–17:00 when it is moved across a DST change.
+ */
+export function movedShift(shift: Shift, employeeId: number, dayDelta: number): ShiftInput {
+  return {
+    employee_id: employeeId,
+    start: addDays(new Date(shift.start), dayDelta).toISOString(),
+    end: addDays(new Date(shift.end), dayDelta).toISOString(),
+    position: shift.position,
+  };
 }

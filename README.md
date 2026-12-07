@@ -42,7 +42,7 @@ The manager credentials follow `SEED_MANAGER_EMAIL` / `SEED_MANAGER_PASSWORD` in
 Everyone has **Export CSV** and **Add to calendar (.ics)** buttons above the grid for the week on screen. Managers get every shift (CSV includes Draft/Published); employees get only their own published shifts. Times in the CSV are in your local time; the calendar file stores UTC so events land at the right time in any calendar app, and re-importing updates events instead of duplicating them.
 
 ## Drafts and publishing
-New shifts (added by hand, copied from a previous week, or auto-scheduled) are **drafts**: only managers see them, with a dashed outline. Managers use **Publish N draft shifts** to release a week to employees, and **Unpublish week** to take it back. A shift belongs to the week it *starts* in. Editing a shift that is already published keeps it published. Managers can also **Copy previous week** (skips anything that would overlap) and **Clear week**.
+New shifts (added by hand, copied from a previous week, or auto-scheduled) are **drafts**: only managers see them, with a dashed outline. Managers use **Publish N draft shifts** to release a week to employees, and **Unpublish week** to take it back. A shift belongs to the week it *starts* in. Editing a shift that is already published keeps it published. Managers can also **Copy previous week** (skips anything that would overlap) and **Clear week**, and **drag a shift** to another day or person (times stay the same; overlaps are refused; the message that appears has an Undo button). Moving a published shift is visible to employees straight away.
 
 ## Auto-schedule
 Managers can fill a week from everyone's preferences. 1st shift is 06:00–14:00 and 2nd shift 14:00–22:00 in the manager's local time

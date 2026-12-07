@@ -193,6 +193,8 @@ tbody th[scope=row] { color: var(--ink); font-weight: 700; font-size: inherit; }
 .week .cell-add { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); border: 0; }
 .week .cell-add:focus-visible { width: auto; height: auto; margin: 0; padding: 0 8px; clip: auto; right: 4px; bottom: 4px; background: var(--sheet); border: 1px solid var(--ink); }
 .shift[role="button"] { cursor: pointer; }
+.shift[draggable="true"] { cursor: grab; }
+.grid-wrap td.drop-target { background: var(--shift); outline: 2px dashed var(--shift-edge); outline-offset: -4px; }
 .load-error { display: grid; gap: 10px; margin-bottom: 12px; }
 
 /* Draft shifts (managers only): dashed outline, no fill, until the week is published */
