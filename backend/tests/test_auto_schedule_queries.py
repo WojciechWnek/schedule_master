@@ -35,4 +35,4 @@ def test_auto_schedule_reads_are_constant_in_headcount(client):
     small_created, small_reads = _run("small", 3)
     large_created, large_reads = _run("large", 40)
     assert large_created > small_created  # the bigger run really did more work...
-    assert small_reads == large_reads == 2  # ...with the same two reads: active employees, then the week's shifts
+    assert small_reads == large_reads == 3  # ...with the same three reads: employees, shift types, the week's shifts

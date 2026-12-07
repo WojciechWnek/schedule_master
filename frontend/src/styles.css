@@ -139,6 +139,7 @@ td.actions, th.actions { display: table-cell; }
 .pill { display: inline-block; padding: 1px 7px; border: 1px solid var(--rule); border-radius: 999px; font-size: 13px; white-space: nowrap; }
 .pill.shift-1 { background: var(--shift); border-color: var(--shift-edge); }
 .pill.shift-2 { background: var(--ink); border-color: var(--ink); color: var(--sheet); }
+.pill.shift-3 { background: var(--signal-bg); border-color: var(--signal); }
 /* marks a value that comes from the manager's default, not the person's own choice */
 .default-tag { display: block; font-size: 12px; }
 

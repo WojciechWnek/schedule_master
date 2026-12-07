@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from .config import settings
 from .db import get_db
-from .routers import auth, locations, shifts, users
+from .routers import auth, locations, shift_types, shifts, users
 
 app = FastAPI(title="Schedule Master")
 app.add_middleware(
@@ -18,6 +18,7 @@ app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(shifts.router)
 app.include_router(locations.router)
+app.include_router(shift_types.router)
 
 
 @app.get("/health")

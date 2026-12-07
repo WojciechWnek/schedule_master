@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     max_daily_hours: float = 12
     max_weekly_hours: float = 48
     # Wall-clock hours (in the UTC offset of the requested week) for the auto-scheduler's two shifts.
+    # Only used once, by migration 0008, to create the first two shifts. Shifts are now edited in the app (Settings).
     shift1_start_hour: int = 6
     shift1_end_hour: int = 14
     shift2_start_hour: int = 14

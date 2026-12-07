@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Trash2 } from "lucide-react";
 import { FormEvent, useState } from "react";
 import { toast } from "sonner";
 import { api } from "../api";
@@ -31,8 +32,8 @@ export default function Locations() {
               <td>
                 <div className="actions">
                   <RenameButton title="Rename location" name={l.name} onRename={(n) => rename.mutate({ id: l.id, name: n })} />
-                  <ConfirmButton className="danger" destructive title={`Delete ${l.name}?`} confirmLabel="Delete"
-                                 description="Employees who preferred it will have no location preference." onConfirm={() => remove.mutate(l)}>Delete</ConfirmButton>
+                  <ConfirmButton tooltip="Delete" aria-label={`Delete ${l.name}`} className="danger" destructive title={`Delete ${l.name}?`} confirmLabel="Delete"
+                                 description="Employees who preferred it will have no location preference." onConfirm={() => remove.mutate(l)}><Trash2 aria-hidden="true" /></ConfirmButton>
                 </div>
               </td>
             </tr>

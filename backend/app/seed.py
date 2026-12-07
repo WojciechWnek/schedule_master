@@ -2,12 +2,12 @@ from sqlalchemy import select
 
 from .config import settings
 from .db import SessionLocal
-from .models import Location, Role, User
+from .models import Location, Role, ShiftType, User
 from .security import hash_password
 
 # Demo employees for local dev. Change the password outside local dev.
 DEMO_PASSWORD = "password123"
-# (email, name, preferred shift 1|2, preferred days Mon=0..Sun=6)
+# (email, name, preferred shift: 1st or 2nd of the day, preferred days Mon=0..Sun=6)
 DEMO_EMPLOYEES = [
     ("alice@example.com", "Alice Johnson", 1, [0, 1, 2, 3, 4]),
     ("bob@example.com", "Bob Smith", 2, [0, 1, 2, 3, 4]),
@@ -32,7 +32,9 @@ def main() -> None:
             if not db.scalar(select(Location).where(Location.name == loc)):
                 db.add(Location(name=loc))
                 print(f"Seeded location {loc}")
-        for email, name, shift, days in DEMO_EMPLOYEES:
+        shifts = db.scalars(select(ShiftType).order_by(ShiftType.start_time, ShiftType.id)).all()
+        for email, name, nth, days in DEMO_EMPLOYEES:
+            shift = shifts[nth - 1].id if nth <= len(shifts) else None
             if not db.scalar(select(User).where(User.email == email)):
                 db.add(User(email=email, name=name,
                             hashed_password=hash_password(DEMO_PASSWORD), role=Role.employee,

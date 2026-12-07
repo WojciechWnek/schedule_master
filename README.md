@@ -33,13 +33,16 @@ Created by `python -m app.seed` (also run on startup in Docker). Change these pa
 The manager credentials follow `SEED_MANAGER_EMAIL` / `SEED_MANAGER_PASSWORD` in your `.env`. Demo locations (Downtown, Airport, Warehouse) are seeded too.
 
 ## Roles
-- **Manager**: manage people and locations, create/edit/delete shifts in the weekly grid, and auto-schedule a week.
+- **Manager**: manage people, shifts and locations, create/edit/delete shifts in the weekly grid, and auto-schedule a week.
 - **Employee**: read-only view of their own *published* shifts, plus their own scheduling preferences (preferred shift, 5 working days, optional location).
 - Anyone can sign up from the landing page; self-registered accounts are always employees.
 - Everyone can change their display name and password under **Account**. Changing a password signs the account out on every other device (a manager resetting someone's password does the same).
 
 ## Default preferences
 On the **Employees** page, **Edit** sets a person's default shift, working days and location. Only managers can see them. They apply while the employee hasn't chosen their own (the table marks such values "(default)"), and auto-schedule uses them.
+
+## Settings
+The **Settings** tab (managers) adds, edits and deletes **shifts** (name, start and end; an earlier end means the next day) and **locations**. Changing or deleting a shift never alters what is already on the calendar; deleting one clears it from people's preferences.
 
 ## Exporting
 Everyone has **Export CSV** and **Add to calendar (.ics)** buttons above the grid for the week on screen. Managers get every shift (CSV includes Draft/Published); employees get only their own published shifts. Times in the CSV are in your local time; the calendar file stores UTC so events land at the right time in any calendar app, and re-importing updates events instead of duplicating them.
@@ -48,8 +51,8 @@ Everyone has **Export CSV** and **Add to calendar (.ics)** buttons above the gri
 New shifts (added by hand, copied from a previous week, or auto-scheduled) are **drafts**: only managers see them, with a dashed outline. Managers use **Publish N draft shifts** to release a week to employees, and **Unpublish week** to take it back. A shift belongs to the week it *starts* in. Editing a shift that is already published keeps it published. Managers can also **Copy previous week** (skips anything that would overlap) and **Clear week**, and **drag a shift** to another day or person (times stay the same; overlaps are refused; the message that appears has an Undo button). Moving a published shift is visible to employees straight away.
 
 ## Auto-schedule
-Managers can fill a week from everyone's preferences. 1st shift is 06:00–14:00 and 2nd shift 14:00–22:00 in the manager's local time
-(configurable with `SHIFT1_START_HOUR`, `SHIFT1_END_HOUR`, `SHIFT2_START_HOUR`, `SHIFT2_END_HOUR`).
+Managers can fill a week from everyone's preferences, using the shifts defined under **Settings** (initially 1st shift 06:00–14:00 and
+2nd shift 14:00–22:00), in the manager's local time.
 - *Follow preferences*: each person gets exactly their preferred shift on their preferred days.
 - *Ensure coverage*: the same, then gaps are filled so every shift has someone, within the hour limits.
 

@@ -1,6 +1,6 @@
 import enum
 from datetime import UTC, datetime
-from typing import Annotated, Literal
+from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
@@ -71,7 +71,7 @@ def _five_days(v: list[int]) -> list[int]:
 
 class DefaultsIn(BaseModel):
     """Manager-set defaults. Each field is optional; null clears it."""
-    shift: Literal[1, 2] | None = None
+    shift: int | None = Field(default=None, description="id of a configured shift")
     days: list[int] | None = Field(default=None, description="Exactly 5 distinct weekdays, Monday=0 .. Sunday=6")
     location_id: int | None = None
 
@@ -88,8 +88,38 @@ class DefaultsOut(BaseModel):
     location_id: int | None
 
 
+ClockTime = Annotated[str, Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$", description='"HH:MM", 24-hour')]
+
+
+class ShiftTypeIn(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    start_time: ClockTime
+    end_time: ClockTime
+
+    @field_validator("name")
+    @classmethod
+    def strip_name(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("name must not be blank")
+        return v.strip()
+
+    @model_validator(mode="after")
+    def not_empty(self):
+        if self.start_time == self.end_time:
+            raise ValueError("start and end must differ")
+        return self
+
+
+class ShiftTypeOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    name: str
+    start_time: str
+    end_time: str
+
+
 class PreferencesIn(BaseModel):
-    shift: Literal[1, 2]
+    shift: int = Field(description="id of a configured shift")
     days: list[int] = Field(description="Exactly 5 distinct weekdays, Monday=0 .. Sunday=6")
     location_id: int | None = Field(default=None, description="Optional; id of a configured location")
 

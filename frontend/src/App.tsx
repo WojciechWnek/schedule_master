@@ -7,6 +7,7 @@ import Landing from "./pages/Landing";
 import Login from "./pages/Login";
 import Preferences from "./pages/Preferences";
 import Schedule from "./pages/Schedule";
+import Settings from "./pages/Settings";
 import SignUp from "./pages/SignUp";
 
 function Protected({ children, manager }: { children: ReactNode; manager?: boolean }) {
@@ -42,6 +43,7 @@ export default function App() {
             <NavLink to="/preferences">My preferences</NavLink>
             <NavLink to="/account">Account</NavLink>
             {user.role === "manager" && <NavLink to="/employees">Employees</NavLink>}
+            {user.role === "manager" && <NavLink to="/settings">Settings</NavLink>}
           </nav>
           <span className="spacer" />
           <span className="who">{user.name}, {user.role}</span>
@@ -56,6 +58,7 @@ export default function App() {
           <Route path="/preferences" element={<Protected><Preferences /></Protected>} />
           <Route path="/account" element={<Protected><Account /></Protected>} />
           <Route path="/employees" element={<Protected manager><Employees /></Protected>} />
+          <Route path="/settings" element={<Protected manager><Settings /></Protected>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>

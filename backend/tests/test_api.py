@@ -370,3 +370,51 @@ def test_auto_schedule_uses_defaults_only_without_own_preferences(client, manage
         made.setdefault(s["employee_id"], []).append((s["start"][8:10], s["start"][11:13]))
     assert sorted(made[2]) == [(d, "14") for d in ("07", "08", "09", "10", "11")]  # the manager's defaults
     assert sorted(made[3]) == [(d, "06") for d in ("09", "10", "11", "12", "13")]  # their own choice wins
+
+
+def test_only_managers_change_shift_types(client, manager, employee):
+    body = {"name": "Night", "start_time": "22:00", "end_time": "06:00"}
+    assert [t["name"] for t in client.get("/shift-types", headers=employee).json()] == ["1st shift", "2nd shift"]
+    assert client.post("/shift-types", json=body, headers=employee).status_code == 403
+    assert client.put("/shift-types/1", json=body, headers=employee).status_code == 403
+    assert client.delete("/shift-types/1", headers=employee).status_code == 403
+
+
+def test_shift_type_crud_and_validation(client, manager):
+    def post(name, start="08:00", end="16:00"):
+        return client.post("/shift-types", json={"name": name, "start_time": start, "end_time": end}, headers=manager)
+
+    assert post("  ").status_code == 422
+    assert post("Bad", start="24:00").status_code == 422
+    assert post("Bad", start="9:00").status_code == 422
+    assert post("Empty", start="08:00", end="08:00").status_code == 422
+    assert post("1ST SHIFT").status_code == 409
+    made = post(" Mid ", "10:00", "18:00").json()
+    assert made["name"] == "Mid"
+    r = client.put(f"/shift-types/{made['id']}", json={"name": "Mid", "start_time": "11:00", "end_time": "19:00"}, headers=manager)
+    assert r.json()["start_time"] == "11:00"
+    assert client.delete(f"/shift-types/{made['id']}", headers=manager).status_code == 204
+    assert client.delete(f"/shift-types/{made['id']}", headers=manager).status_code == 404
+
+
+def test_deleting_a_shift_type_clears_it_from_people_but_keeps_the_calendar(client, manager):
+    days = [0, 1, 2, 3, 4]
+    client.put("/users/2/preferences", json={"shift": 2, "days": days}, headers=manager)
+    client.put("/users/3/defaults", json={"shift": 2, "days": days}, headers=manager)
+    week = {"week_start": "2030-01-07T00:00:00Z", "mode": "preferences"}
+    assert len(client.post("/shifts/auto-schedule", json=week, headers=manager).json()["created"]) == 10
+    assert client.delete("/shift-types/2", headers=manager).status_code == 204
+    emp = next(u for u in client.get("/users", headers=manager).json() if u["id"] == 2)
+    assert emp["preferred_shift"] is None and emp["preferred_days"] == days
+    assert next(d for d in client.get("/users/defaults", headers=manager).json() if d["user_id"] == 3)["shift"] is None
+    window = {"from": "2030-01-07T00:00:00Z", "to": "2030-01-14T00:00:00Z"}
+    assert len(client.get("/shifts", params=window, headers=manager).json()) == 10
+    assert client.put("/users/2/preferences", json={"shift": 2, "days": days}, headers=manager).status_code == 422
+
+
+def test_auto_schedule_follows_edited_and_overnight_shift_types(client, manager):
+    night = client.post("/shift-types", json={"name": "Night", "start_time": "22:00", "end_time": "06:30"}, headers=manager).json()
+    client.put("/users/2/preferences", json={"shift": night["id"], "days": [0, 1, 2, 3, 4]}, headers=manager)
+    week = {"week_start": "2030-01-07T00:00:00+01:00", "mode": "preferences"}
+    first = min(client.post("/shifts/auto-schedule", json=week, headers=manager).json()["created"], key=lambda s: s["start"])
+    assert (first["start"][:16], first["end"][:16]) == ("2030-01-07T21:00", "2030-01-08T05:30")

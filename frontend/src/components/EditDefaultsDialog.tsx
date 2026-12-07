@@ -2,19 +2,20 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Pencil } from "lucide-react";
 import { FormEvent, useState } from "react";
 import { toast } from "sonner";
-import { api, Defaults, Location, User } from "../api";
+import { api, Defaults, Location, ShiftType, User } from "../api";
 import { DAY_NAMES, DAYS_REQUIRED } from "../pages/Preferences";
+import { shiftHours } from "../shiftTypes";
 import IconButton from "./IconButton";
 import { Button } from "./ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "./ui/dialog";
 
-interface Props { user: User; defaults: Defaults | undefined; locations: Location[] }
+interface Props { user: User; defaults: Defaults | undefined; locations: Location[]; shiftTypes: ShiftType[] }
 
 /** "Edit" button opening the manager-only default preferences of one employee. */
-export default function EditDefaultsDialog({ user, defaults, locations }: Props) {
+export default function EditDefaultsDialog({ user, defaults, locations, shiftTypes }: Props) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [shift, setShift] = useState<1 | 2 | null>(null);
+  const [shift, setShift] = useState<number | null>(null);
   const [days, setDays] = useState<number[]>([]);
   const [locationId, setLocationId] = useState<number | null>(null);
   const save = useMutation({
@@ -45,17 +46,17 @@ export default function EditDefaultsDialog({ user, defaults, locations }: Props)
           <DialogTitle className="m-0">Default preferences for {user.name}</DialogTitle>
           <DialogDescription className="m-0">
             Only managers can see these. Auto-schedule uses them when {user.name} hasn't chosen their own.
-            {user.preferred_shift && ` ${user.name} has chosen their own shift and days, so those apply for now.`}
+            {(user.preferred_shift || user.preferred_days) && ` ${user.name} has chosen their own preferences, which come first.`}
           </DialogDescription>
         </DialogHeader>
         <form className="defaults-form" onSubmit={submit}>
           <fieldset>
             <legend>Shift</legend>
             <div className="chips">
-              {([null, 1, 2] as const).map((s) => (
-                <label key={String(s)} className="chip">
-                  <input type="radio" name="default-shift" checked={shift === s} onChange={() => setShift(s)} />
-                  {s === null ? "Not set" : s === 1 ? "1st, 06:00–14:00" : "2nd, 14:00–22:00"}
+              {[null, ...shiftTypes].map((t) => (
+                <label key={t?.id ?? "none"} className="chip">
+                  <input type="radio" name="default-shift" checked={shift === (t?.id ?? null)} onChange={() => setShift(t?.id ?? null)} />
+                  {t ? `${t.name}, ${shiftHours(t)}` : "Not set"}
                 </label>
               ))}
             </div>

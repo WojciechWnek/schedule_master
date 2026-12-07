@@ -8,7 +8,7 @@ import ConfirmButton from "../components/ConfirmButton";
 import EditDefaultsDialog from "../components/EditDefaultsDialog";
 import IconButton from "../components/IconButton";
 import { DAY_NAMES } from "./Preferences";
-import Locations from "./Locations";
+import { shiftHours, useShiftTypes } from "../shiftTypes";
 
 export default function Employees() {
   const qc = useQueryClient();
@@ -16,6 +16,7 @@ export default function Employees() {
   const usersQ = useQuery({ queryKey: ["users"], queryFn: api.users });
   const { data: locations = [] } = useQuery({ queryKey: ["locations"], queryFn: api.locations });
   const users = usersQ.data ?? [];
+  const shiftTypes = useShiftTypes().data ?? [];
   const defaultsQ = useQuery({ queryKey: ["defaults"], queryFn: api.defaults });
   const defaultsFor = new Map((defaultsQ.data ?? []).map((d) => [d.user_id, d]));
   const locationName = (id: number | null) => locations.find((l) => l.id === id)?.name ?? "—";
@@ -59,20 +60,22 @@ export default function Employees() {
           {users.map((u) => {
             // What auto-schedule would use: their own choice, otherwise the manager's default (marked as such).
             const d = defaultsFor.get(u.id);
-            const shift = u.preferred_shift ?? d?.shift ?? null;
+            const shiftId = u.preferred_shift ?? d?.shift ?? null;
+            const shiftIndex = shiftTypes.findIndex((t) => t.id === shiftId);
+            const shift = shiftTypes[shiftIndex];
             const days = u.preferred_days ?? d?.days ?? null;
             const location = u.preferred_location_id ?? d?.location_id ?? null;
             const isDefault = <small className="note default-tag">(default)</small>;
             return (
             <tr key={u.id}>
               <th scope="row">{u.name}</th><td>{u.email}</td><td>{u.role}</td>
-              <td>{shift ? <><span className={`pill shift-${shift}`}>{shift === 1 ? "1st" : "2nd"} shift</span>{!u.preferred_shift && isDefault}</> : "—"}</td>
+              <td>{shift ? <><span className={`pill shift-${(shiftIndex % 3) + 1}`} title={shiftHours(shift)}>{shift.name}</span>{!u.preferred_shift && isDefault}</> : "—"}</td>
               <td>{days ? <><div className="pills">{days.map((day) => <span key={day} className="pill">{DAY_NAMES[day]}</span>)}</div>{!u.preferred_days && isDefault}</> : "—"}</td>
               <td>{locationName(location)}{location !== null && !u.preferred_location_id && isDefault}</td>
               <td>{u.is_active ? "Active" : "Inactive"}</td>
               <td>
                 <div className="actions">
-                  {u.role === "employee" && <EditDefaultsDialog user={u} defaults={d} locations={locations} />}
+                  {u.role === "employee" && <EditDefaultsDialog user={u} defaults={d} locations={locations} shiftTypes={shiftTypes} />}
                   {u.id !== me?.id && <>
                     <IconButton tooltip={u.is_active ? "Deactivate" : "Activate"} disabled={rowBusy} aria-label={`${u.is_active ? "Deactivate" : "Activate"} ${u.name}`} onClick={() => toggle.mutate({ id: u.id, active: !u.is_active })}>
                       {u.is_active ? <UserX aria-hidden="true" /> : <UserCheck aria-hidden="true" />}
@@ -97,7 +100,6 @@ export default function Employees() {
         </select>
         <button className="primary" disabled={create.isPending}>{create.isPending ? "Adding…" : "Add person"}</button>
       </form>
-      <Locations />
     </div>
   );
 }
