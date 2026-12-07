@@ -1,7 +1,9 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyboardEvent, useMemo, useState } from "react";
+import { KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import { api, AutoScheduleResult, ScheduleMode, User } from "../api";
 import { useAuth } from "../auth";
+import ConfirmButton from "../components/ConfirmButton";
 import { addDays, sameDay, startOfWeek } from "../dates";
 import { hoursInWeek, Segment, segmentKey, segmentsByCell } from "../schedule";
 import ShiftDialog, { DialogState } from "./ShiftDialog";
@@ -29,45 +31,52 @@ export default function Schedule() {
   const [autoOpen, setAutoOpen] = useState(false);
   const [mode, setMode] = useState<ScheduleMode>("preferences");
   const [result, setResult] = useState<AutoScheduleResult | null>(null);
-  const [autoError, setAutoError] = useState("");
+  // The copy report doesn't time out, so remember it to close it once it no longer describes what's on screen. A new
+  // id each time: sonner swallows a toast that reuses the id of one just dismissed.
+  const copyReport = useRef<string | number>();
+  const dismissCopyReport = useCallback(() => { if (copyReport.current !== undefined) toast.dismiss(copyReport.current); }, []);
+  useEffect(() => dismissCopyReport, [dismissCopyReport]); // on leaving the page
   const auto = useMutation({
     mutationFn: () => api.autoSchedule(weekStart, mode),
-    onSuccess: (r) => { setResult(r); setAutoError(""); qc.invalidateQueries({ queryKey: ["shifts"] }); },
-    onError: (e: Error) => { setResult(null); setAutoError(e.message); },
+    onSuccess: (r) => { setResult(r); qc.invalidateQueries({ queryKey: ["shifts"] }); },
+    onError: (e: Error) => { setResult(null); toast.error(`Couldn't auto-schedule: ${e.message}`); },
   });
-  // Result of the last "copy previous week" / "clear week", shown until dismissed or the week changes.
-  const [report, setReport] = useState<{ title: string; skipped: string[] } | null>(null);
   const copy = useMutation({
     mutationFn: () => api.copyWeek(addDays(weekStart, -7), weekStart),
     onSuccess: (r) => {
-      setReport({ title: r.created.length || r.skipped.length ? `Copied ${r.created.length} shift(s) from the previous week as drafts. Publish the week when it's ready for employees.` : "The previous week has no shifts to copy.", skipped: r.skipped });
       qc.invalidateQueries({ queryKey: ["shifts"] });
+      if (!r.created.length && !r.skipped.length) { toast.info("The previous week has no shifts to copy."); return; }
+      const title = `Copied ${r.created.length} shift(s) from the previous week as drafts. Publish the week when it's ready for employees.`;
+      if (!r.skipped.length) { toast.success(title); return; }
+      // The skipped list needs reading, so this one stays until closed, the next copy, or the week changes.
+      copyReport.current = toast.warning(title, {
+        duration: Infinity,
+        description: <><strong>Skipped:</strong><ul className="toast-list">{r.skipped.map((m) => <li key={m}>{m}</li>)}</ul></>,
+      });
     },
-    onError: (e: Error) => setReport({ title: `Couldn't copy: ${e.message}`, skipped: [] }),
+    onError: (e: Error) => toast.error(`Couldn't copy: ${e.message}`),
   });
   const clear = useMutation({
     mutationFn: () => api.clearWeek(weekStart),
-    onSuccess: (r) => { setReport({ title: `Deleted ${r.deleted} shift(s).`, skipped: [] }); qc.invalidateQueries({ queryKey: ["shifts"] }); },
-    onError: (e: Error) => setReport({ title: `Couldn't clear the week: ${e.message}`, skipped: [] }),
+    onSuccess: (r) => { toast.success(`Deleted ${r.deleted} shift(s).`); qc.invalidateQueries({ queryKey: ["shifts"] }); },
+    onError: (e: Error) => toast.error(`Couldn't clear the week: ${e.message}`),
   });
   const publish = useMutation({
     mutationFn: (published: boolean) => api.publishWeek(weekStart, published),
     onSuccess: (r, published) => {
-      setReport({ title: published ? `Published ${r.changed} shift(s). Employees can see them now.` : `Moved ${r.changed} shift(s) back to draft. Employees can't see them.`, skipped: [] });
+      toast.success(published ? `Published ${r.changed} shift(s). Employees can see them now.` : `Moved ${r.changed} shift(s) back to draft. Employees can't see them.`);
       qc.invalidateQueries({ queryKey: ["shifts"] });
     },
-    onError: (e: Error) => setReport({ title: `Couldn't update the week: ${e.message}`, skipped: [] }),
+    onError: (e: Error) => toast.error(`Couldn't update the week: ${e.message}`),
   });
-  const [exportError, setExportError] = useState("");
   const exportWeek = useMutation({
     mutationFn: (kind: "csv" | "ics") => api.exportShifts(kind, weekStart, addDays(weekStart, 7)),
-    onMutate: () => setExportError(""),
-    onError: (e: Error) => setExportError(e.message),
+    onError: (e: Error) => toast.error(`Couldn't export: ${e.message}`),
   });
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart]);
   const weekEnd = addDays(weekStart, 7);
   // Switching weeks clears the previous week's auto-schedule report, which no longer describes what's on screen.
-  const goToWeek = (d: Date) => { setWeekStart(d); setResult(null); setAutoError(""); setReport(null); };
+  const goToWeek = (d: Date) => { setWeekStart(d); setResult(null); dismissCopyReport(); };
 
   const usersQ = useQuery({ queryKey: ["users"], queryFn: api.users });
   const shiftsQ = useQuery({
@@ -106,29 +115,27 @@ export default function Schedule() {
         {isManager && (
           <div className="actions" style={{ marginLeft: "auto" }}>
             {drafts > 0
-              ? <button className="primary" disabled={weekBusy} onClick={() => { setReport(null); publish.mutate(true); }}>{publish.isPending ? "Publishing…" : `Publish ${drafts} draft shift${drafts === 1 ? "" : "s"}`}</button>
-              : startingThisWeek > 0 && <button disabled={weekBusy} onClick={() => { if (confirm(`Take all ${startingThisWeek} shift(s) that start this week back to draft? Employees will stop seeing them.`)) { setReport(null); publish.mutate(false); } }}>{publish.isPending ? "Updating…" : "Unpublish week"}</button>}
-            <button disabled={weekBusy} onClick={() => { setReport(null); copy.mutate(); }}>{copy.isPending ? "Copying…" : "Copy previous week"}</button>
-            <button className="danger" disabled={weekBusy || startingThisWeek === 0}
-                    onClick={() => { if (confirm(`Delete all ${startingThisWeek} shift(s) that start this week? This cannot be undone.`)) { setReport(null); clear.mutate(); } }}>
+              ? <button className="primary" disabled={weekBusy} onClick={() => publish.mutate(true)}>{publish.isPending ? "Publishing…" : `Publish ${drafts} draft shift${drafts === 1 ? "" : "s"}`}</button>
+              : startingThisWeek > 0 && (
+                <ConfirmButton disabled={weekBusy} title="Unpublish this week?" confirmLabel="Unpublish" onConfirm={() => publish.mutate(false)}
+                               description={`All ${startingThisWeek} shift(s) that start this week go back to draft. Employees will stop seeing them.`}>
+                  {publish.isPending ? "Updating…" : "Unpublish week"}
+                </ConfirmButton>
+              )}
+            <button disabled={weekBusy} onClick={() => { dismissCopyReport(); copy.mutate(); }}>{copy.isPending ? "Copying…" : "Copy previous week"}</button>
+            <ConfirmButton className="danger" disabled={weekBusy || startingThisWeek === 0} destructive title="Clear this week?" confirmLabel="Delete shifts"
+                           description={`All ${startingThisWeek} shift(s) that start this week will be deleted. This cannot be undone.`}
+                           onConfirm={() => clear.mutate()}>
               {clear.isPending ? "Clearing…" : "Clear week"}
-            </button>
-            <button className="primary" aria-expanded={autoOpen} onClick={() => { setAutoOpen(!autoOpen); setResult(null); setAutoError(""); }}>Auto-schedule</button>
+            </ConfirmButton>
+            <button className="primary" aria-expanded={autoOpen} onClick={() => { setAutoOpen(!autoOpen); setResult(null); }}>Auto-schedule</button>
           </div>
         )}
       </div>
-      {exportError && <p className="error" role="alert">Couldn't export: {exportError}</p>}
       {loadError && (
         <div className="card load-error" role="alert">
           <p className="error">Couldn't load the schedule: {loadError.message}</p>
           <button onClick={() => { void usersQ.refetch(); void shiftsQ.refetch(); }}>Try again</button>
-        </div>
-      )}
-      {report && (
-        <div className="card" role="status">
-          <p>{report.title}</p>
-          {report.skipped.length > 0 && <><strong>Skipped:</strong><ul>{report.skipped.map((m) => <li key={m}>{m}</li>)}</ul></>}
-          <button onClick={() => setReport(null)}>Dismiss</button>
         </div>
       )}
       {isManager && autoOpen && (
@@ -144,7 +151,6 @@ export default function Schedule() {
           ))}
           <p className="note">1st shift 06:00–14:00, 2nd shift 14:00–22:00. Existing shifts are never changed; overlapping ones are skipped.</p>
           <button className="primary" disabled={auto.isPending} onClick={() => auto.mutate()}>{auto.isPending ? "Scheduling…" : "Run"}</button>
-          {autoError && <p className="error" role="alert">{autoError}</p>}
           {result && (
             <div>
               <p>Created {result.created.length} shift(s) as drafts. Publish the week when it's ready for employees.</p>
@@ -155,7 +161,7 @@ export default function Schedule() {
         </div>
       )}
       <div className="grid-wrap" aria-busy={shiftsQ.isFetching} style={shiftsQ.isPlaceholderData ? { opacity: 0.55 } : undefined}>
-        <table className="grid">
+        <table className="week">
           <caption className="sr-only">Weekly schedule, {days[0].toLocaleDateString()} to {days[6].toLocaleDateString()}</caption>
           <thead>
             <tr>

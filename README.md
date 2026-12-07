@@ -1,6 +1,6 @@
 # Schedule Master
 
-Shift scheduling: FastAPI + PostgreSQL backend, React + TypeScript (Vite) frontend.
+Shift scheduling: FastAPI + PostgreSQL backend, React + TypeScript (Vite) frontend, with shadcn/ui dialogs and toasts.
 
 ## Run
 ```
