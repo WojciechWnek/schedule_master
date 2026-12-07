@@ -54,8 +54,8 @@ export default function Employees() {
           {users.map((u) => (
             <tr key={u.id}>
               <th scope="row">{u.name}</th><td>{u.email}</td><td>{u.role}</td>
-              <td>{u.preferred_shift ? `${u.preferred_shift === 1 ? "1st" : "2nd"} shift` : "—"}</td>
-              <td>{u.preferred_days ? u.preferred_days.map((d) => DAY_NAMES[d]).join(", ") : "—"}</td>
+              <td>{u.preferred_shift ? <span className={`pill shift-${u.preferred_shift}`}>{u.preferred_shift === 1 ? "1st" : "2nd"} shift</span> : "—"}</td>
+              <td>{u.preferred_days ? <div className="pills">{u.preferred_days.map((d) => <span key={d} className="pill">{DAY_NAMES[d]}</span>)}</div> : "—"}</td>
               <td>{locationName(u.preferred_location_id)}</td>
               <td>{u.is_active ? "Active" : "Inactive"}</td>
               <td>

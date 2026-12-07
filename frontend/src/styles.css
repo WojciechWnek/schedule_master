@@ -132,6 +132,12 @@ td.actions, th.actions { display: table-cell; }
 .mode label { display: flex; gap: 8px; align-items: center; color: var(--ink); font-size: 16px; }
 .mode small { color: var(--muted); margin-left: 24px; }
 
+/* read-only value tags (Employees table) */
+.pills { display: flex; gap: 4px; } /* one line per week; .table-wrap scrolls if the screen is too narrow */
+.pill { display: inline-block; padding: 1px 7px; border: 1px solid var(--rule); border-radius: 999px; font-size: 13px; white-space: nowrap; }
+.pill.shift-1 { background: var(--shift); border-color: var(--shift-edge); }
+.pill.shift-2 { background: var(--ink); border-color: var(--ink); color: var(--sheet); }
+
 /* preferences */
 .chips { display: flex; gap: 8px; flex-wrap: wrap; }
 .chip { display: inline-flex; grid-auto-flow: column; align-items: center; gap: 8px; padding: 8px 14px; border: 1px solid var(--ink); background: var(--sheet); color: var(--ink); font-size: 16px; cursor: pointer; }
