@@ -1,6 +1,7 @@
 import { FormEvent, ReactNode, useState } from "react";
 import { ShiftType, ShiftTypeInput } from "../api";
 import { Button } from "./ui/button";
+import TimeInput from "./TimeInput";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "./ui/dialog";
 
 interface Props {
@@ -38,8 +39,8 @@ export default function ShiftTypeDialog({ title, shiftType, onSave, children }: 
         </DialogHeader>
         <form className="defaults-form" onSubmit={submit}>
           <label>Name<input value={form.name} maxLength={60} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></label>
-          <label>Starts<input type="time" value={form.start_time} onChange={(e) => setForm({ ...form, start_time: e.target.value })} required /></label>
-          <label>Ends<input type="time" value={form.end_time} onChange={(e) => setForm({ ...form, end_time: e.target.value })} required /></label>
+          <label>Starts<TimeInput value={form.start_time} onChange={(v) => setForm({ ...form, start_time: v })} required /></label>
+          <label>Ends<TimeInput value={form.end_time} onChange={(v) => setForm({ ...form, end_time: v })} required /></label>
           {same && <p className="error" role="alert">Start and end must differ.</p>}
           <DialogFooter>
             <DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose>

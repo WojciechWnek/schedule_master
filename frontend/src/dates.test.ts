@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { addDays, sameDay, startOfWeek, toOffsetISO } from "./dates";
+import { addDays, formatDateTime, formatTime, sameDay, startOfWeek, toOffsetISO } from "./dates";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -81,5 +81,15 @@ describe("sameDay", () => {
   it("compares calendar days regardless of time", () => {
     expect(sameDay(new Date(2030, 0, 7, 0, 1), new Date(2030, 0, 7, 23, 59))).toBe(true);
     expect(sameDay(new Date(2030, 0, 7, 23, 59), new Date(2030, 0, 8, 0, 0))).toBe(false);
+  });
+});
+
+describe("24-hour display", () => {
+  it("formats times without AM/PM", () => {
+    expect(formatTime(new Date(2030, 0, 7, 0, 5))).toBe("00:05");
+    expect(formatTime(new Date(2030, 0, 7, 17, 30))).toBe("17:30");
+  });
+  it("formats date and time", () => {
+    expect(formatDateTime(new Date(2030, 0, 7, 21, 0))).toBe("07/01/2030, 21:00");
   });
 });

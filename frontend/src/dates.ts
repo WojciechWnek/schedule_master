@@ -20,3 +20,13 @@ export function startOfWeek(d: Date): Date {
 export const addDays = (d: Date, n: number): Date => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 
 export const sameDay = (a: Date, b: Date): boolean => a.toDateString() === b.toDateString();
+
+// Times are always shown on the 24-hour clock, whatever the browser's locale (en-GB gives HH:mm).
+const CLOCK = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" } as const;
+
+/** "09:00" / "17:30" in the viewer's local time. */
+export const formatTime = (d: Date | string): string => new Date(d).toLocaleTimeString("en-GB", CLOCK);
+
+/** "09/12/2026, 17:30" in the viewer's local time. */
+export const formatDateTime = (d: Date | string): string =>
+  new Date(d).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric", ...CLOCK });

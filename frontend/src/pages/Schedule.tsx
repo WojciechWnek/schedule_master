@@ -5,13 +5,13 @@ import { api, ApiError, Shift, ShiftInput, User } from "../api";
 import { useAuth } from "../auth";
 import AutoScheduleDialog from "../components/AutoScheduleDialog";
 import ConfirmButton from "../components/ConfirmButton";
-import { addDays, sameDay, startOfWeek } from "../dates";
+import { addDays, formatDateTime, formatTime, sameDay, startOfWeek } from "../dates";
 import { hoursInWeek, movedShift, Segment, segmentKey, segmentsByCell } from "../schedule";
 import ShiftDialog, { DialogState } from "./ShiftDialog";
 
 const DAY_MS = 86_400_000;
 const dayFrac = (d: Date, dayStart: Date) => (+d - +dayStart) / DAY_MS;
-const hm = (d: Date | string) => new Date(d).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const hm = formatTime;
 const longDay = (d: Date) => d.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
 /** Enter/Space activate an element that isn't a native button. */
 const onActivate = (fn: () => void) => (e: KeyboardEvent) => {
@@ -91,7 +91,7 @@ export default function Schedule() {
       if (context) qc.setQueryData(context.key, context.before);
       const other = (e as ApiError).detail as { conflicting_shift?: Shift } | undefined;
       const c = other?.conflicting_shift;
-      toast.error(`Couldn't move the shift: ${e.message}`, c && { description: `${new Date(c.start).toLocaleString()} – ${new Date(c.end).toLocaleString()}` });
+      toast.error(`Couldn't move the shift: ${e.message}`, c && { description: `${formatDateTime(c.start)} – ${formatDateTime(c.end)}` });
     },
     onSettled: () => qc.invalidateQueries({ queryKey: ["shifts"] }),
   });
