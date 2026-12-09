@@ -3,13 +3,16 @@ import { KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 /** "00:00", "00:30" … "23:30". */
 export const HALF_HOURS = Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`);
 
+/** The list offered: every half hour, plus 23:59 so "end of day" is unambiguous (00:00 would read as the start of the day). */
+export const TIME_OPTIONS = [...HALF_HOURS, "23:59"];
+
 /**
- * A 24-hour time picker in 30-minute steps. <input type="time"> follows the OS locale (AM/PM on many machines), and a native
+ * A 24-hour time picker in 30-minute steps (plus 23:59). <input type="time"> follows the OS locale (AM/PM on many machines), and a native
  * <select> opens a list as tall as the screen, so this is a small listbox with a capped, scrollable height (see .timepick in styles.css).
  * A value off the grid (e.g. an existing 09:15 shift) stays in the list so editing never changes it silently.
  */
 export default function TimeInput({ value, onChange, disabled, id }: { value: string; onChange: (v: string) => void; disabled?: boolean; id?: string }) {
-  const options = value && !HALF_HOURS.includes(value) ? [...HALF_HOURS, value].sort() : HALF_HOURS;
+  const options = value && !TIME_OPTIONS.includes(value) ? [...TIME_OPTIONS, value].sort() : TIME_OPTIONS;
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const root = useRef<HTMLDivElement>(null);
