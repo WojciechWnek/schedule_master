@@ -1,12 +1,17 @@
-import { InputHTMLAttributes } from "react";
+import { SelectHTMLAttributes } from "react";
 
-/** Matches "00:00" to "23:59". */
-export const CLOCK_PATTERN = "([01][0-9]|2[0-3]):[0-5][0-9]";
+/** "00:00", "00:30" … "23:30". */
+export const HALF_HOURS = Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`);
 
-/** A 24-hour "HH:MM" field. <input type="time"> follows the OS locale (AM/PM on many machines), so this is a plain text input. */
-export default function TimeInput({ value, onChange, ...rest }: Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "type"> & { value: string; onChange: (v: string) => void }) {
+/**
+ * A 24-hour time picker in 30-minute steps. <input type="time"> follows the OS locale (AM/PM on many machines),
+ * so this is a plain select. A value off the grid (e.g. an existing 09:15 shift) stays selectable so editing never changes it silently.
+ */
+export default function TimeInput({ value, onChange, ...rest }: Omit<SelectHTMLAttributes<HTMLSelectElement>, "value" | "onChange"> & { value: string; onChange: (v: string) => void }) {
+  const options = value && !HALF_HOURS.includes(value) ? [...HALF_HOURS, value].sort() : HALF_HOURS;
   return (
-    <input {...rest} type="text" inputMode="numeric" autoComplete="off" placeholder="HH:MM" maxLength={5} pattern={CLOCK_PATTERN}
-      title="24-hour time, e.g. 09:00 or 17:30" value={value} onChange={(e) => onChange(e.target.value)} />
+    <select {...rest} value={value} onChange={(e) => onChange(e.target.value)}>
+      {options.map((t) => <option key={t} value={t}>{t}</option>)}
+    </select>
   );
 }
