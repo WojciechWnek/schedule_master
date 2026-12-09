@@ -75,9 +75,9 @@ export default function ShiftDialog({ state, users, onClose }: { state: DialogSt
         </label>
         <div className="when">
           <label>Start date<input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required /></label>
-          <label>Start time<TimeInput value={startTime} onChange={setStartTime} required /></label>
+          <label>Start time<TimeInput value={startTime} onChange={setStartTime} /></label>
           <label>End date<input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} required /></label>
-          <label>End time<TimeInput value={endTime} onChange={setEndTime} required /></label>
+          <label>End time<TimeInput value={endTime} onChange={setEndTime} /></label>
         </div>
         <label>Position or note<input value={position} maxLength={120} onChange={(e) => setPosition(e.target.value)} /></label>
         {error && <p className="error" role="alert">{error}</p>}

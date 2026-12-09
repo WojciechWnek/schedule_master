@@ -77,14 +77,14 @@ label { display: grid; gap: 4px; font-size: 14px; color: var(--muted); }
 input, select, button { font: inherit; padding: 8px 12px; border: 1px solid var(--ink); border-radius: 2px; background: var(--sheet); color: var(--ink); }
 input[type=radio], input[type=checkbox] { accent-color: var(--ink); padding: 0; }
 /* The native arrow ignores padding and sits against the border, so draw our own with room around it. */
-select {
+select, .timepick-btn {
   appearance: none;
   padding-right: 38px;
   background: var(--sheet) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2316212b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center / 16px;
   cursor: pointer;
   text-overflow: ellipsis;
 }
-select:disabled { opacity: .5; cursor: default; }
+select:disabled, .timepick-btn:disabled { opacity: .5; cursor: default; }
 button { cursor: pointer; transition: transform .08s ease, background .12s ease; }
 button:hover { background: #e3e6e0; }
 button:active { transform: translateY(1px); }
@@ -168,6 +168,12 @@ td.actions, th.actions { display: table-cell; }
 
 /* dialog */
 .backdrop { position: fixed; inset: 0; background: rgba(22,33,43,.5); display: grid; place-items: center; padding: 16px; }
+.timepick { position: relative; }
+.timepick-btn { width: 100%; text-align: left; }
+.timepick-list { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 2px); margin: 0; padding: 4px 0; list-style: none; max-height: 208px; overflow-y: auto; background: var(--sheet); border: 1px solid var(--ink); border-radius: 2px; box-shadow: 0 6px 18px rgb(0 0 0 / .14); }
+.timepick-list li { padding: 6px 12px; cursor: pointer; font-size: 15px; color: var(--ink); }
+.timepick-list li.active { background: var(--paper); }
+.timepick-list li[aria-selected=true] { font-weight: 600; box-shadow: inset 3px 0 var(--ink); }
 .dialog .when { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .dialog .when input { width: 100%; min-width: 0; }
 .dialog { background: var(--sheet); border: 2px solid var(--ink); padding: 24px; width: min(400px, 100%); display: grid; gap: 14px; animation: settle .18s ease-out both; }
