@@ -418,3 +418,93 @@ def test_auto_schedule_follows_edited_and_overnight_shift_types(client, manager)
     week = {"week_start": "2030-01-07T00:00:00+01:00", "mode": "preferences"}
     first = min(client.post("/shifts/auto-schedule", json=week, headers=manager).json()["created"], key=lambda s: s["start"])
     assert (first["start"][:16], first["end"][:16]) == ("2030-01-07T21:00", "2030-01-08T05:30")
+
+
+# --- GET /users/search: the manager's filtered, paged Employees list ---
+
+
+def _people(client, manager):
+    """Boss, Emp, Emp2 (from conftest) plus: Ann (own shift 1, Mon-Fri), Bob (default shift 2, Wed-Sun), Cy (nothing set)."""
+    ids = {}
+    for name, email in (("Ann Lee", "ann@x.com"), ("Bob 100%", "bob@x.com"), ("Cy_Dee", "cy@x.com")):
+        r = client.post("/users", json={"name": name, "email": email, "password": "password1", "role": "employee"}, headers=manager)
+        assert r.status_code == 201, r.text
+        ids[name] = r.json()["id"]
+    own = {"shift": 1, "days": [0, 1, 2, 3, 4], "location_id": None}
+    assert client.put(f"/users/{ids['Ann Lee']}/preferences", json=own, headers=manager).status_code == 200
+    fallback = {"shift": 2, "days": [2, 3, 4, 5, 6], "location_id": None}
+    assert client.put(f"/users/{ids['Bob 100%']}/defaults", json=fallback, headers=manager).status_code == 200
+    return ids
+
+
+def search(client, headers, **params):
+    return client.get("/users/search", params=params, headers=headers)
+
+
+def test_user_search_is_manager_only(client, manager, employee):
+    assert search(client, employee).status_code == 403
+    assert client.get("/users/search").status_code == 401
+    assert search(client, manager).status_code == 200
+
+
+def test_user_search_without_filters_pages_everyone_with_defaults(client, manager):
+    ids = _people(client, manager)
+    body = search(client, manager).json()
+    assert (body["total"], body["page"], body["pages"], body["page_size"]) == (6, 1, 1, 10)
+    assert [u["name"] for u in body["items"]] == sorted(u["name"] for u in body["items"])
+    bob = next(u for u in body["items"] if u["id"] == ids["Bob 100%"])
+    assert bob["defaults"] == {"user_id": bob["id"], "shift": 2, "days": [2, 3, 4, 5, 6], "location_id": None}
+    assert "hashed_password" not in search(client, manager).text
+
+
+def test_user_search_matches_name_or_email_and_escapes_wildcards(client, manager):
+    _people(client, manager)
+    names = lambda **p: [u["name"] for u in search(client, manager, **p).json()["items"]]  # noqa: E731
+    assert names(q="ann") == ["Ann Lee"]
+    assert names(q="  BOB@X ") == ["Bob 100%"]
+    assert names(q="%") == ["Bob 100%"]  # a literal percent sign, not "match everything"
+    assert names(q="_") == ["Cy_Dee"]  # a literal underscore
+    assert names(q="nobody") == []
+
+
+def test_user_search_shift_uses_own_preference_then_default(client, manager):
+    ids = _people(client, manager)
+    got = lambda shift: {u["id"] for u in search(client, manager, shift=shift).json()["items"]}  # noqa: E731
+    assert got("1") == {ids["Ann Lee"]}
+    assert got("2") == {ids["Bob 100%"]}  # only a manager default
+    assert ids["Cy_Dee"] in got("none") and ids["Ann Lee"] not in got("none")
+    assert len(got("none")) == 4  # Boss, Emp, Emp2, Cy
+    assert search(client, manager, shift="abc").status_code == 422
+    assert search(client, manager, shift="-1").status_code == 422
+
+
+def test_user_search_days_match_any_and_use_defaults_as_fallback(client, manager):
+    ids = _people(client, manager)
+    got = lambda days: {u["id"] for u in search(client, manager, days=days).json()["items"]}  # noqa: E731
+    assert got("0") == {ids["Ann Lee"]}
+    assert got("6") == {ids["Bob 100%"]}
+    assert got("0,6") == {ids["Ann Lee"], ids["Bob 100%"]}
+    assert got("2") == {ids["Ann Lee"], ids["Bob 100%"]}
+    for bad in ("7", "x", "1,,2", "-1"):
+        assert search(client, manager, days=bad).status_code == 422, bad
+
+
+def test_user_search_combines_filters_and_total_counts_all_pages(client, manager):
+    ids = _people(client, manager)
+    body = search(client, manager, q="b", shift="2", days="5").json()
+    assert [u["id"] for u in body["items"]] == [ids["Bob 100%"]] and body["total"] == 1
+    assert search(client, manager, q="ann", shift="2").json()["total"] == 0
+
+
+def test_user_search_pagination(client, manager):
+    _people(client, manager)  # 6 people in total
+    first = search(client, manager, page_size=4).json()
+    second = search(client, manager, page_size=4, page=2).json()
+    assert (first["total"], first["pages"], len(first["items"]), len(second["items"])) == (6, 2, 4, 2)
+    assert not {u["id"] for u in first["items"]} & {u["id"] for u in second["items"]}
+    # a page past the end is clamped to the last one, and filtering by days pages the same way
+    assert search(client, manager, page_size=4, page=99).json()["page"] == 2
+    paged = search(client, manager, days="2,3", page_size=1, page=2).json()
+    assert (paged["total"], paged["pages"], paged["page"], len(paged["items"])) == (2, 2, 2, 1)
+    for bad in ({"page": 0}, {"page_size": 0}, {"page_size": 101}):
+        assert search(client, manager, **bad).status_code == 422

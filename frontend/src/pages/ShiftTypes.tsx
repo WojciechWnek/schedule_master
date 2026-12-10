@@ -13,7 +13,7 @@ export default function ShiftTypes() {
   const typesQ = useShiftTypes();
   const types = typesQ.data ?? [];
   // Deleting a shift also clears it from people's preferences, so refresh those too.
-  const refresh = () => Promise.all(["shiftTypes", "users", "defaults", "me"].map((key) => qc.invalidateQueries({ queryKey: [key] })));
+  const refresh = () => Promise.all(["shiftTypes", "users", "me"].map((key) => qc.invalidateQueries({ queryKey: [key] })));
   const onError = (e: Error) => toast.error(e.message);
 
   const create = useMutation({ mutationFn: api.createShiftType, onSuccess: (t) => { toast.success(`Added ${t.name}.`); return refresh(); }, onError });

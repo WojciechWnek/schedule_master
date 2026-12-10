@@ -1,4 +1,5 @@
-// Pure helpers for the Employees list (filtering and paging), kept apart from the page so they can be unit-tested.
+// Pure helpers for the Employees list: its filters, their URL form and the query sent to GET /users/search.
+// Filtering and paging themselves happen on the server.
 import type { Defaults, User } from "./api";
 
 export const PAGE_SIZE = 10;
@@ -46,20 +47,9 @@ export function toParams(f: EmployeeFilters, page = 1): URLSearchParams {
 /** How many of the dropdown filters (shift, days) are set; the search box is shown on its own. */
 export const activeFilterCount = (f: EmployeeFilters) => Number(f.shift !== "all") + Number(f.days.length > 0);
 
-export function filterEmployees(users: User[], defaults: Map<number, Defaults>, f: EmployeeFilters): User[] {
-  const q = f.search.trim().toLowerCase();
-  return users.filter((u) => {
-    if (q && !u.name.toLowerCase().includes(q) && !u.email.toLowerCase().includes(q)) return false;
-    const p = effectivePrefs(u, defaults.get(u.id));
-    if (f.shift === "none" ? p.shift !== null : f.shift !== "all" && p.shift !== f.shift) return false;
-    if (f.days.length && !f.days.some((d) => p.days?.includes(d))) return false;
-    return true;
-  });
-}
-
-/** One page of items; `page` is clamped to the valid range (1-based) so a shrinking list never shows an empty page. */
-export function paginate<T>(items: T[], page: number, size = PAGE_SIZE) {
-  const pages = Math.max(1, Math.ceil(items.length / size));
-  const current = Math.min(Math.max(1, page), pages);
-  return { items: items.slice((current - 1) * size, current * size), page: current, pages, total: items.length };
+/** The GET /users/search query for these filters: the same names as the page URL, plus the page size. */
+export function searchQuery(f: EmployeeFilters, page: number): URLSearchParams {
+  const q = toParams(f, page);
+  q.set("page_size", String(PAGE_SIZE));
+  return q;
 }

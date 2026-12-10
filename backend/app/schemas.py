@@ -88,6 +88,19 @@ class DefaultsOut(BaseModel):
     location_id: int | None
 
 
+class EmployeeRow(UserOut):
+    """One row of the manager's Employees list: the user plus the manager-only defaults."""
+    defaults: DefaultsOut
+
+
+class EmployeePage(BaseModel):
+    items: list[EmployeeRow]
+    total: int  # people matching the filters, across all pages
+    page: int  # the page returned (the requested one, clamped to the last page)
+    pages: int
+    page_size: int
+
+
 ClockTime = Annotated[str, Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$", description='"HH:MM", 24-hour')]
 
 

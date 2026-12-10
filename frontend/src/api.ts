@@ -6,6 +6,9 @@ export type Role = "manager" | "employee";
 export interface User { id: number; email: string; name: string; role: Role; is_active: boolean; preferred_shift: number | null; preferred_days: number[] | null; preferred_location_id: number | null }
 /** Manager-only default preferences of one user (edited on the Employees page). */
 export interface Defaults { user_id: number; shift: number | null; days: number[] | null; location_id: number | null }
+/** One row of the manager's Employees list: the user plus their manager-only defaults. */
+export interface EmployeeRow extends User { defaults: Defaults }
+export interface EmployeePage { items: EmployeeRow[]; total: number; page: number; pages: number; page_size: number }
 export interface ShiftType { id: number; name: string; start_time: string; end_time: string } // "HH:MM"
 export type ShiftTypeInput = Omit<ShiftType, "id">;
 export interface Location { id: number; name: string }
@@ -93,7 +96,8 @@ export const api = {
     request<User>(`/users/${id}`, { method: "PATCH", body: JSON.stringify(u) }),
   setPreferences: (id: number, p: { shift: number; days: number[]; location_id: number | null }) =>
     request<User>(`/users/${id}/preferences`, { method: "PUT", body: JSON.stringify(p) }),
-  defaults: () => request<Defaults[]>("/users/defaults"),
+  /** The Employees list, filtered and paged by the server (see GET /users/search). */
+  searchUsers: (query: URLSearchParams) => request<EmployeePage>(`/users/search?${query}`),
   setDefaults: (id: number, d: Omit<Defaults, "user_id">) =>
     request<Defaults>(`/users/${id}/defaults`, { method: "PUT", body: JSON.stringify(d) }),
   shiftTypes: () => request<ShiftType[]>("/shift-types"),

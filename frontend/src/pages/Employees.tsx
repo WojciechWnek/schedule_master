@@ -1,5 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2, UserCheck, UserX } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { api } from "../api";
@@ -11,26 +12,39 @@ import EditDefaultsDialog from "../components/EditDefaultsDialog";
 import IconButton from "../components/IconButton";
 import { DAY_NAMES } from "./Preferences";
 import { shiftHours, useShiftTypes } from "../shiftTypes";
-import { EmployeeFilters, activeFilterCount, effectivePrefs, filterEmployees, paginate, parseFilters, parsePage, toParams } from "../employees";
+import { EmployeeFilters, activeFilterCount, effectivePrefs, parseFilters, parsePage, searchQuery, toParams } from "../employees";
 
 export default function Employees() {
   const qc = useQueryClient();
   const { user: me } = useAuth();
-  const usersQ = useQuery({ queryKey: ["users"], queryFn: api.users });
   const { data: locations = [] } = useQuery({ queryKey: ["locations"], queryFn: api.locations });
-  const users = usersQ.data ?? [];
   const shiftTypes = useShiftTypes().data ?? [];
-  const defaultsQ = useQuery({ queryKey: ["defaults"], queryFn: api.defaults });
-  const defaultsFor = new Map((defaultsQ.data ?? []).map((d) => [d.user_id, d]));
-  // Filters and page live in the URL (?q=&shift=&days=&page=). Filter changes replace the history entry so typing doesn't
-  // fill the back button; changing page pushes one.
+  // Filters and page live in the URL (?q=&shift=&days=&page=) and the server does the filtering and paging
+  // (GET /users/search). Filter changes replace the history entry so typing doesn't fill the back button; changing page pushes one.
   const [params, setParams] = useSearchParams();
   const filters = parseFilters(params);
-  const page = parsePage(params);
-  const change = (f: Partial<EmployeeFilters>) => setParams(toParams({ ...filters, ...f }), { replace: true });
+  const requestedPage = parsePage(params);
+  const change = (f: Partial<EmployeeFilters>) => setParams(toParams({ ...parseFilters(params), ...f }), { replace: true });
   const setPage = (n: number) => setParams(toParams(filters, n));
-  const shown = filterEmployees(users, defaultsFor, filters);
-  const paged = paginate(shown, page);
+  const usersQ = useQuery({
+    queryKey: ["users", "directory", filters, requestedPage],
+    queryFn: () => api.searchUsers(searchQuery(filters, requestedPage)),
+    placeholderData: keepPreviousData, // keep the old rows on screen while the next page or filter loads
+  });
+  const rows = usersQ.data?.items ?? [];
+  const total = usersQ.data?.total ?? 0;
+  const page = usersQ.data?.page ?? requestedPage; // the server clamps a page past the end
+  const pages = usersQ.data?.pages ?? 1;
+  const narrowed = filters.search !== "" || activeFilterCount(filters) > 0;
+
+  // The search box is local state so typing is instant; the URL (and so the request) follows 250 ms after the last keystroke.
+  const [text, setText] = useState(filters.search);
+  useEffect(() => setText(filters.search), [filters.search]); // back/forward, reset or a pasted URL
+  useEffect(() => {
+    if (text === filters.search) return;
+    const t = setTimeout(() => setParams((cur) => toParams({ ...parseFilters(cur), search: text }), { replace: true }), 250);
+    return () => clearTimeout(t);
+  }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
   const locationName = (id: number | null) => locations.find((l) => l.id === id)?.name ?? "—";
   const refresh = () => qc.invalidateQueries({ queryKey: ["users"] });
   const onError = (e: Error) => toast.error(e.message);
@@ -67,7 +81,7 @@ export default function Employees() {
       )}
       {usersQ.isPending && <p className="note" role="status">Loading…</p>}
       <div className="filters" role="search" aria-label="Filter employees">
-        <input type="search" aria-label="Search by name or email" placeholder="Search name or email" autoComplete="off" value={filters.search} onChange={(e) => change({ search: e.target.value })} />
+        <input type="search" aria-label="Search by name or email" placeholder="Search name or email" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} />
         <FiltersMenu count={activeFilterCount(filters)} onReset={() => change({ shift: "all", days: [] })}>
           <label>Preferred shift
             <select value={String(filters.shift)} onChange={(e) => { const v = e.target.value; change({ shift: v === "all" || v === "none" ? v : +v }); }}>
@@ -84,12 +98,12 @@ export default function Employees() {
           </fieldset>
         </FiltersMenu>
       </div>
-      <div className="table-wrap"><table>
+      <div className={usersQ.isPlaceholderData ? "table-wrap loading" : "table-wrap"}><table>
         <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Preferred shift</th><th>Preferred days</th><th>Preferred location</th><th>Status</th><th /></tr></thead>
         <tbody>
-          {paged.items.map((u) => {
+          {rows.map((u) => {
             // What auto-schedule would use: their own choice, otherwise the manager's default (marked as such).
-            const d = defaultsFor.get(u.id);
+            const d = u.defaults;
             const { shift: shiftId, days, location } = effectivePrefs(u, d);
             const shiftIndex = shiftTypes.findIndex((t) => t.id === shiftId);
             const shift = shiftTypes[shiftIndex];
@@ -118,14 +132,14 @@ export default function Employees() {
           })}
         </tbody>
       </table></div>
-      {!usersQ.isPending && shown.length === 0 && <p className="note" role="status">{users.length ? "No employees match these filters." : "No employees yet."}</p>}
+      {usersQ.isSuccess && total === 0 && <p className="note" role="status">{narrowed ? "No employees match these filters." : "No employees yet."}</p>}
       <nav className="pager" aria-label="Employees pages">
-        <span className="note" role="status">{shown.length === users.length ? `${users.length} people` : `${shown.length} of ${users.length} people`}</span>
+        <span className="note" role="status">{narrowed ? `${total} ${total === 1 ? "person matches" : "people match"}` : `${total} people`}</span>
         <span className="spacer" />
-        {paged.pages > 1 && <>
-          <button type="button" disabled={paged.page <= 1} onClick={() => setPage(paged.page - 1)}>Previous</button>
-          <span className="note">Page {paged.page} of {paged.pages}</span>
-          <button type="button" disabled={paged.page >= paged.pages} onClick={() => setPage(paged.page + 1)}>Next</button>
+        {pages > 1 && <>
+          <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button>
+          <span className="note">Page {page} of {pages}</span>
+          <button type="button" disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</button>
         </>}
       </nav>
     </div>

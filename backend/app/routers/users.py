@@ -1,11 +1,13 @@
+import math
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..deps import current_user, require_manager
 from ..models import Location, Role, Shift, ShiftType, User
-from ..schemas import DefaultsIn, DefaultsOut, PreferencesIn, UserCreate, UserOut, UserUpdate
+from ..schemas import DefaultsIn, DefaultsOut, EmployeePage, EmployeeRow, PreferencesIn, UserCreate, UserOut, UserUpdate
 from ..security import hash_password
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -22,6 +24,75 @@ def list_users(
     if user.role == Role.manager:
         return db.scalars(select(User).order_by(User.name, User.id).limit(limit).offset(offset)).all()
     return [user]
+
+
+def _parse_shift(value: str | None) -> int | str | None:
+    if value is None or value == "":
+        return None
+    if value == "none":
+        return "none"
+    if value.isdecimal():
+        return int(value)
+    raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, 'shift must be a shift id or "none"')
+
+
+def _parse_days(value: str | None) -> set[int]:
+    if not value:
+        return set()
+    parts = value.split(",")
+    if not all(p.isdecimal() and int(p) <= 6 for p in parts):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "days must be comma-separated weekday numbers 0 (Mon) to 6 (Sun)")
+    return {int(p) for p in parts}
+
+
+@router.get("/search", response_model=EmployeePage, dependencies=[Depends(require_manager)])
+def search_users(
+    q: str = Query("", max_length=120, description="Matches name or email, ignoring case"),
+    shift: str | None = Query(None, description='A shift type id, or "none" for people with no shift'),
+    days: str | None = Query(None, description="Comma-separated weekdays (0=Mon..6=Sun); matches people preferring any of them"),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(10, ge=1, le=100),
+    db: Session = Depends(get_db),
+):
+    """The manager's Employees list, filtered and paged here rather than in the browser.
+
+    Shift and days are matched against what auto-schedule uses: the person's own preference, otherwise the manager's
+    default. Name/email and shift are filtered in SQL. Days live in a JSON column, so when they are given the candidate
+    rows' days are matched in Python (only ids and day lists are loaded) before the page is cut.
+    """
+    shift_filter = _parse_shift(shift)
+    wanted_days = _parse_days(days)
+
+    where = []
+    needle = q.strip()
+    if needle:
+        like = "%" + needle.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        where.append(or_(User.name.ilike(like, escape="\\"), User.email.ilike(like, escape="\\")))
+    effective_shift = func.coalesce(User.preferred_shift, User.default_shift)
+    if shift_filter == "none":
+        where.append(effective_shift.is_(None))
+    elif shift_filter is not None:
+        where.append(effective_shift == shift_filter)
+
+    order = (User.name, User.id)
+    if wanted_days:
+        rows = db.execute(select(User.id, User.preferred_days, User.default_days).where(*where).order_by(*order)).all()
+        ids = [r.id for r in rows if wanted_days & set(r.preferred_days if r.preferred_days is not None else (r.default_days or []))]
+        total = len(ids)
+    else:
+        total = db.scalar(select(func.count()).select_from(User).where(*where)) or 0
+    pages = max(1, math.ceil(total / page_size))
+    page = min(page, pages)
+    offset = (page - 1) * page_size
+
+    if wanted_days:
+        window = ids[offset:offset + page_size]
+        users = {u.id: u for u in db.scalars(select(User).where(User.id.in_(window)))}
+        users_page = [users[i] for i in window]
+    else:
+        users_page = db.scalars(select(User).where(*where).order_by(*order).limit(page_size).offset(offset)).all()
+    items = [EmployeeRow(**UserOut.model_validate(u).model_dump(), defaults=_defaults(u)) for u in users_page]
+    return EmployeePage(items=items, total=total, page=page, pages=pages, page_size=page_size)
 
 
 @router.post("", response_model=UserOut, status_code=201, dependencies=[Depends(require_manager)])

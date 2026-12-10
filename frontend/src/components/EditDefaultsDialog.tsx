@@ -21,7 +21,7 @@ export default function EditDefaultsDialog({ user, defaults, locations, shiftTyp
   const save = useMutation({
     mutationFn: () => api.setDefaults(user.id, { shift, days: days.length ? days : null, location_id: locationId }),
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ["defaults"] });
+      await qc.invalidateQueries({ queryKey: ["users"] });
       toast.success(`Saved defaults for ${user.name}.`);
       setOpen(false);
     },

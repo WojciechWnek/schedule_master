@@ -11,7 +11,7 @@ export default function Locations() {
   const qc = useQueryClient();
   const { data: locations = [] } = useQuery({ queryKey: ["locations"], queryFn: api.locations });
   const [name, setName] = useState("");
-  const refresh = () => { qc.invalidateQueries({ queryKey: ["locations"] }); qc.invalidateQueries({ queryKey: ["users"] }); qc.invalidateQueries({ queryKey: ["defaults"] }); };
+  const refresh = () => { qc.invalidateQueries({ queryKey: ["locations"] }); qc.invalidateQueries({ queryKey: ["users"] }); };
   const onError = (e: Error) => toast.error(e.message);
 
   const create = useMutation({ mutationFn: api.createLocation, onSuccess: (l) => { setName(""); toast.success(`Added ${l.name}.`); refresh(); }, onError });
