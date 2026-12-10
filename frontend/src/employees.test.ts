@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Defaults, User } from "./api";
-import { NO_FILTERS, effectivePrefs, activeFilterCount, filterEmployees, paginate } from "./employees";
+import { NO_FILTERS, effectivePrefs, activeFilterCount, filterEmployees, paginate, parseFilters, parsePage, toParams } from "./employees";
 
 const user = (id: number, name: string, over: Partial<User> = {}): User =>
   ({ id, name, email: `${name.toLowerCase()}@example.com`, role: "employee", is_active: true, preferred_shift: null, preferred_days: null, preferred_location_id: null, ...over });
@@ -60,5 +60,26 @@ describe("paginate", () => {
     expect(paginate(items, 9, 10).page).toBe(3);
     expect(paginate(items, 0, 10).page).toBe(1);
     expect(paginate([], 4, 10)).toMatchObject({ items: [], page: 1, pages: 1, total: 0 });
+  });
+});
+
+describe("URL state", () => {
+  const url = (s: string) => new URLSearchParams(s);
+  it("writes only non-default values", () => {
+    expect(toParams(NO_FILTERS).toString()).toBe("");
+    expect(toParams({ search: "ann lee", shift: 2, days: [0, 2, 4] }, 3).toString()).toBe("q=ann+lee&shift=2&days=0%2C2%2C4&page=3");
+    expect(toParams({ ...NO_FILTERS, shift: "none" }).toString()).toBe("shift=none");
+  });
+  it("round-trips filters and page", () => {
+    const f = { search: "o'neil & co", shift: 1, days: [1, 6] };
+    expect(parseFilters(toParams(f, 2))).toEqual(f);
+    expect(parsePage(toParams(f, 2))).toBe(2);
+    expect(parseFilters(toParams({ ...NO_FILTERS, shift: "none" })).shift).toBe("none");
+  });
+  it("ignores garbage", () => {
+    expect(parseFilters(url("shift=abc&days=9,x,3,3,-1&page=0"))).toEqual({ search: "", shift: "all", days: [3] });
+    expect(parsePage(url("page=0"))).toBe(1);
+    expect(parsePage(url("page=abc"))).toBe(1);
+    expect(parseFilters(url(""))).toEqual(NO_FILTERS);
   });
 });

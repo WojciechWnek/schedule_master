@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2, UserCheck, UserX } from "lucide-react";
-import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { api } from "../api";
 import { useAuth } from "../auth";
@@ -11,7 +11,7 @@ import EditDefaultsDialog from "../components/EditDefaultsDialog";
 import IconButton from "../components/IconButton";
 import { DAY_NAMES } from "./Preferences";
 import { shiftHours, useShiftTypes } from "../shiftTypes";
-import { EmployeeFilters, NO_FILTERS, effectivePrefs, activeFilterCount, filterEmployees, paginate } from "../employees";
+import { EmployeeFilters, activeFilterCount, effectivePrefs, filterEmployees, paginate, parseFilters, parsePage, toParams } from "../employees";
 
 export default function Employees() {
   const qc = useQueryClient();
@@ -22,9 +22,13 @@ export default function Employees() {
   const shiftTypes = useShiftTypes().data ?? [];
   const defaultsQ = useQuery({ queryKey: ["defaults"], queryFn: api.defaults });
   const defaultsFor = new Map((defaultsQ.data ?? []).map((d) => [d.user_id, d]));
-  const [filters, setFilters] = useState<EmployeeFilters>(NO_FILTERS);
-  const [page, setPage] = useState(1);
-  const change = (f: Partial<EmployeeFilters>) => { setFilters({ ...filters, ...f }); setPage(1); };
+  // Filters and page live in the URL (?q=&shift=&days=&page=). Filter changes replace the history entry so typing doesn't
+  // fill the back button; changing page pushes one.
+  const [params, setParams] = useSearchParams();
+  const filters = parseFilters(params);
+  const page = parsePage(params);
+  const change = (f: Partial<EmployeeFilters>) => setParams(toParams({ ...filters, ...f }), { replace: true });
+  const setPage = (n: number) => setParams(toParams(filters, n));
   const shown = filterEmployees(users, defaultsFor, filters);
   const paged = paginate(shown, page);
   const locationName = (id: number | null) => locations.find((l) => l.id === id)?.name ?? "—";
