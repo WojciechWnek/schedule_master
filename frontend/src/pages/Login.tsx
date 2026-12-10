@@ -1,5 +1,5 @@
 import { FormEvent, useState } from "react";
-import { Navigate } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import { useAuth } from "../auth";
 import Logo from "../components/Logo";
 
@@ -24,6 +24,7 @@ export default function Login() {
       <label>Password<input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
       {error && <p className="error" role="alert">{error}</p>}
       <button className="primary">Sign in</button>
+      <p className="center">Don't have an account? <Link to="/signup">Sign up</Link></p>
     </form>
   );
 }
