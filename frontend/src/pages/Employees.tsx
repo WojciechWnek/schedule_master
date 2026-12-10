@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2, UserCheck, UserX } from "lucide-react";
-import { FormEvent, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
-import { api, Role } from "../api";
+import { api } from "../api";
 import { useAuth } from "../auth";
+import AddPersonDialog from "../components/AddPersonDialog";
 import ConfirmButton from "../components/ConfirmButton";
 import EditDefaultsDialog from "../components/EditDefaultsDialog";
 import IconButton from "../components/IconButton";
@@ -26,13 +27,12 @@ export default function Employees() {
   const shown = filterEmployees(users, defaultsFor, filters);
   const paged = paginate(shown, page);
   const locationName = (id: number | null) => locations.find((l) => l.id === id)?.name ?? "—";
-  const [form, setForm] = useState({ name: "", email: "", password: "", role: "employee" as Role });
   const refresh = () => qc.invalidateQueries({ queryKey: ["users"] });
   const onError = (e: Error) => toast.error(e.message);
 
   const create = useMutation({
     mutationFn: api.createUser,
-    onSuccess: (u) => { setForm({ name: "", email: "", password: "", role: "employee" }); toast.success(`Added ${u.name}.`); refresh(); },
+    onSuccess: (u) => { toast.success(`Added ${u.name}.`); refresh(); },
     onError,
   });
   const toggle = useMutation({
@@ -48,11 +48,12 @@ export default function Employees() {
   // Row actions are disabled while any of them is in flight, so a double click can't fire twice.
   const rowBusy = toggle.isPending || remove.isPending;
 
-  const submit = (e: FormEvent) => { e.preventDefault(); create.mutate(form); };
-
   return (
     <div className="card">
-      <h1>Employees</h1>
+      <div className="page-head">
+        <h1>Employees</h1>
+        <AddPersonDialog onSave={(person) => create.mutateAsync(person)} />
+      </div>
       {usersQ.isError && (
         <div role="alert">
           <p className="error">Couldn't load employees: {usersQ.error.message}</p>
@@ -119,16 +120,6 @@ export default function Employees() {
           <button type="button" disabled={paged.page >= paged.pages} onClick={() => setPage(paged.page + 1)}>Next</button>
         </>}
       </nav>
-      <h2>Add person</h2>
-      <form className="form-row" onSubmit={submit}>
-        <input aria-label="Name" placeholder="Name" autoComplete="off" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
-        <input aria-label="Email" type="email" placeholder="Email" autoComplete="off" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
-        <input aria-label="Password, at least 8 characters" type="password" placeholder="Password (min 8)" autoComplete="new-password" minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />
-        <select aria-label="Role" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}>
-          <option value="employee">Employee</option><option value="manager">Manager</option>
-        </select>
-        <button className="primary" disabled={create.isPending}>{create.isPending ? "Adding…" : "Add person"}</button>
-      </form>
     </div>
   );
 }
