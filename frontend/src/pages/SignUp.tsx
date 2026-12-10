@@ -2,6 +2,7 @@ import { FormEvent, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
+import Logo from "../components/Logo";
 
 export default function SignUp() {
   const { user, login } = useAuth();
@@ -22,6 +23,7 @@ export default function SignUp() {
 
   return (
     <form className="card login" onSubmit={submit}>
+      <Logo />
       <h1>Sign up</h1>
       <label>Name<input autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} required autoFocus /></label>
       <label>Email<input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>

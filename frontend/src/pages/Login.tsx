@@ -1,6 +1,7 @@
 import { FormEvent, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { useAuth } from "../auth";
+import Logo from "../components/Logo";
 
 export default function Login() {
   const { user, login } = useAuth();
@@ -17,6 +18,7 @@ export default function Login() {
 
   return (
     <form className="card login" onSubmit={submit}>
+      <Logo />
       <h1>Sign in</h1>
       <label>Email<input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus /></label>
       <label>Password<input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
