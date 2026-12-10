@@ -109,7 +109,7 @@ a { color: var(--ink); }
 .card.login { max-width: 380px; margin: 72px auto; display: grid; gap: 14px; }
 .page-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 12px 0; }
-.filters input[type=search] { flex: 1 1 320px; min-width: 0; }
+.filters input[type=search] { flex: 1 1 320px; max-width: 420px; min-width: 0; }
 .menu { position: relative; margin-left: auto; }
 .menu-btn.active { border-color: var(--ink); font-weight: 600; }
 .menu-count { display: inline-block; min-width: 20px; margin-left: 8px; padding: 0 6px; border-radius: 999px; background: var(--ink); color: var(--sheet); font-size: 13px; text-align: center; }
