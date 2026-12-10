@@ -478,20 +478,25 @@ def test_user_search_shift_uses_own_preference_then_default(client, manager):
     assert search(client, manager, shift="-1").status_code == 422
 
 
-def test_user_search_days_match_any_and_use_defaults_as_fallback(client, manager):
+def test_user_search_days_must_include_every_selected_day_and_use_defaults_as_fallback(client, manager):
     ids = _people(client, manager)
     got = lambda days: {u["id"] for u in search(client, manager, days=days).json()["items"]}  # noqa: E731
-    assert got("0") == {ids["Ann Lee"]}
-    assert got("6") == {ids["Bob 100%"]}
-    assert got("0,6") == {ids["Ann Lee"], ids["Bob 100%"]}
-    assert got("2") == {ids["Ann Lee"], ids["Bob 100%"]}
-    for bad in ("7", "x", "1,,2", "-1"):
+    assert got("mon") == {ids["Ann Lee"]}
+    assert got("sun") == {ids["Bob 100%"]}
+    assert got("wed") == {ids["Ann Lee"], ids["Bob 100%"]}
+    assert got("wed,fri") == {ids["Ann Lee"], ids["Bob 100%"]}  # both work Wed and Fri
+    assert got("mon,tue") == {ids["Ann Lee"]}  # only Ann works Monday as well
+    assert got("thu,sun") == {ids["Bob 100%"]}
+    assert got("mon,sun") == set()  # nobody works both: every selected day has to match
+    assert got("mon,mon") == got("mon")
+    assert got(" Wed , FRI ") == got("wed,fri")  # case and spaces don't matter
+    for bad in ("0", "7", "monday", "mon,,tue", "mon;tue", "-1"):
         assert search(client, manager, days=bad).status_code == 422, bad
 
 
 def test_user_search_combines_filters_and_total_counts_all_pages(client, manager):
     ids = _people(client, manager)
-    body = search(client, manager, q="b", shift="2", days="5").json()
+    body = search(client, manager, q="b", shift="2", days="sat").json()
     assert [u["id"] for u in body["items"]] == [ids["Bob 100%"]] and body["total"] == 1
     assert search(client, manager, q="ann", shift="2").json()["total"] == 0
 
@@ -504,7 +509,7 @@ def test_user_search_pagination(client, manager):
     assert not {u["id"] for u in first["items"]} & {u["id"] for u in second["items"]}
     # a page past the end is clamped to the last one, and filtering by days pages the same way
     assert search(client, manager, page_size=4, page=99).json()["page"] == 2
-    paged = search(client, manager, days="2,3", page_size=1, page=2).json()
+    paged = search(client, manager, days="wed,thu", page_size=1, page=2).json()
     assert (paged["total"], paged["pages"], paged["page"], len(paged["items"])) == (2, 2, 2, 1)
     for bad in ({"page": 0}, {"page_size": 0}, {"page_size": 101}):
         assert search(client, manager, **bad).status_code == 422

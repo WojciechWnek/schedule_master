@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2, UserCheck, UserX } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { api } from "../api";
 import { useAuth } from "../auth";
@@ -10,9 +10,10 @@ import ConfirmButton from "../components/ConfirmButton";
 import FiltersMenu from "../components/FiltersMenu";
 import EditDefaultsDialog from "../components/EditDefaultsDialog";
 import IconButton from "../components/IconButton";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip";
 import { DAY_NAMES } from "./Preferences";
 import { shiftHours, useShiftTypes } from "../shiftTypes";
-import { EmployeeFilters, activeFilterCount, effectivePrefs, parseFilters, parsePage, searchQuery, toParams } from "../employees";
+import { EmployeeFilters, activeFilterCount, effectivePrefs, parseFilters, parsePage, searchQuery, toQuery } from "../employees";
 
 export default function Employees() {
   const qc = useQueryClient();
@@ -21,11 +22,14 @@ export default function Employees() {
   const shiftTypes = useShiftTypes().data ?? [];
   // Filters and page live in the URL (?q=&shift=&days=&page=) and the server does the filtering and paging
   // (GET /users/search). Filter changes replace the history entry so typing doesn't fill the back button; changing page pushes one.
-  const [params, setParams] = useSearchParams();
+  // setSearchParams would re-escape the commas in days, so navigate with the query string as built.
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const go = (query: string, replace: boolean) => navigate({ search: query }, { replace });
   const filters = parseFilters(params);
   const requestedPage = parsePage(params);
-  const change = (f: Partial<EmployeeFilters>) => setParams(toParams({ ...parseFilters(params), ...f }), { replace: true });
-  const setPage = (n: number) => setParams(toParams(filters, n));
+  const change = (f: Partial<EmployeeFilters>) => go(toQuery({ ...parseFilters(params), ...f }), true);
+  const setPage = (n: number) => go(toQuery(filters, n), false);
   const usersQ = useQuery({
     queryKey: ["users", "directory", filters, requestedPage],
     queryFn: () => api.searchUsers(searchQuery(filters, requestedPage)),
@@ -42,7 +46,7 @@ export default function Employees() {
   useEffect(() => setText(filters.search), [filters.search]); // back/forward, reset or a pasted URL
   useEffect(() => {
     if (text === filters.search) return;
-    const t = setTimeout(() => setParams((cur) => toParams({ ...parseFilters(cur), search: text }), { replace: true }), 250);
+    const t = setTimeout(() => go(toQuery({ ...parseFilters(new URLSearchParams(window.location.search)), search: text }), true), 250);
     return () => clearTimeout(t);
   }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
   const locationName = (id: number | null) => locations.find((l) => l.id === id)?.name ?? "—";
@@ -90,7 +94,7 @@ export default function Employees() {
               <option value="none">No shift set</option>
             </select>
           </label>
-          <fieldset className="chips day-filter"><legend>Preferred days (any of)</legend>
+          <fieldset className="chips day-filter"><legend>Preferred days (all of)</legend>
             {DAY_NAMES.map((name, d) => (
               <label key={d} className="chip"><input type="checkbox" checked={filters.days.includes(d)}
                 onChange={() => change({ days: filters.days.includes(d) ? filters.days.filter((x) => x !== d) : [...filters.days, d].sort() })} /> {name}</label>
@@ -99,7 +103,7 @@ export default function Employees() {
         </FiltersMenu>
       </div>
       <div className={usersQ.isPlaceholderData ? "table-wrap loading" : "table-wrap"}><table>
-        <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Preferred shift</th><th>Preferred days</th><th>Preferred location</th><th>Status</th><th /></tr></thead>
+        <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Preferred shift</th><th>Preferred days</th><th>Preferred location</th><th /></tr></thead>
         <tbody>
           {rows.map((u) => {
             // What auto-schedule would use: their own choice, otherwise the manager's default (marked as such).
@@ -110,11 +114,18 @@ export default function Employees() {
             const isDefault = <small className="note default-tag">(default)</small>;
             return (
             <tr key={u.id}>
-              <th scope="row">{u.name}</th><td>{u.email}</td><td>{u.role}</td>
+              <th scope="row">
+                <span className="person">
+                  <Tooltip>
+                    <TooltipTrigger asChild><span className={u.is_active ? "dot on" : "dot"} role="img" aria-label={u.is_active ? "Active" : "Inactive"} tabIndex={0} /></TooltipTrigger>
+                    <TooltipContent sideOffset={4}>{u.is_active ? "Active" : "Inactive"}</TooltipContent>
+                  </Tooltip>
+                  {u.name}
+                </span>
+              </th><td>{u.email}</td><td>{u.role}</td>
               <td>{shift ? <><span className={`pill shift-${(shiftIndex % 3) + 1}`} title={shiftHours(shift)}>{shift.name}</span>{!u.preferred_shift && isDefault}</> : "—"}</td>
               <td>{days ? <><div className="pills">{days.map((day) => <span key={day} className="pill">{DAY_NAMES[day]}</span>)}</div>{!u.preferred_days && isDefault}</> : "—"}</td>
               <td>{locationName(location)}{location !== null && !u.preferred_location_id && isDefault}</td>
-              <td>{u.is_active ? "Active" : "Inactive"}</td>
               <td>
                 <div className="actions">
                   {u.role === "employee" && <EditDefaultsDialog user={u} defaults={d} locations={locations} shiftTypes={shiftTypes} />}

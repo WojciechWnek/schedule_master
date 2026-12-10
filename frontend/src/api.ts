@@ -97,7 +97,7 @@ export const api = {
   setPreferences: (id: number, p: { shift: number; days: number[]; location_id: number | null }) =>
     request<User>(`/users/${id}/preferences`, { method: "PUT", body: JSON.stringify(p) }),
   /** The Employees list, filtered and paged by the server (see GET /users/search). */
-  searchUsers: (query: URLSearchParams) => request<EmployeePage>(`/users/search?${query}`),
+  searchUsers: (query: string) => request<EmployeePage>(`/users/search?${query}`),
   setDefaults: (id: number, d: Omit<Defaults, "user_id">) =>
     request<Defaults>(`/users/${id}/defaults`, { method: "PUT", body: JSON.stringify(d) }),
   shiftTypes: () => request<ShiftType[]>("/shift-types"),

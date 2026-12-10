@@ -118,6 +118,9 @@ a { color: var(--ink); }
 .menu-panel legend { font-size: 14px; color: var(--muted); padding: 0; margin-bottom: 6px; }
 .menu-panel .chip { font-size: 14px; padding: 6px 10px; }
 .table-wrap.loading { opacity: .55; transition: opacity .15s; }
+.person { display: inline-flex; align-items: center; gap: 8px; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; cursor: default; }
+.dot.on { background: #2f9e5b; }
 .pager { display: flex; gap: 10px; align-items: center; margin-top: 12px; }
 .card .card { margin-bottom: 20px; background: var(--paper); display: grid; gap: 10px; }
 .page-head { display: flex; align-items: baseline; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; }

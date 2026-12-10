@@ -36,20 +36,23 @@ def _parse_shift(value: str | None) -> int | str | None:
     raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, 'shift must be a shift id or "none"')
 
 
+DAY_ABBREVIATIONS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]  # position = weekday number, Monday=0
+
+
 def _parse_days(value: str | None) -> set[int]:
     if not value:
         return set()
-    parts = value.split(",")
-    if not all(p.isdecimal() and int(p) <= 6 for p in parts):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "days must be comma-separated weekday numbers 0 (Mon) to 6 (Sun)")
-    return {int(p) for p in parts}
+    parts = [p.strip().lower() for p in value.split(",")]
+    if not all(p in DAY_ABBREVIATIONS for p in parts):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "days must be comma-separated weekday names: mon,tue,wed,thu,fri,sat,sun")
+    return {DAY_ABBREVIATIONS.index(p) for p in parts}
 
 
 @router.get("/search", response_model=EmployeePage, dependencies=[Depends(require_manager)])
 def search_users(
     q: str = Query("", max_length=120, description="Matches name or email, ignoring case"),
     shift: str | None = Query(None, description='A shift type id, or "none" for people with no shift'),
-    days: str | None = Query(None, description="Comma-separated weekdays (0=Mon..6=Sun); matches people preferring any of them"),
+    days: str | None = Query(None, description="Weekday names (mon..sun), comma-separated; matches people whose days include all of them"),
     page: int = Query(1, ge=1),
     page_size: int = Query(10, ge=1, le=100),
     db: Session = Depends(get_db),
@@ -77,7 +80,7 @@ def search_users(
     order = (User.name, User.id)
     if wanted_days:
         rows = db.execute(select(User.id, User.preferred_days, User.default_days).where(*where).order_by(*order)).all()
-        ids = [r.id for r in rows if wanted_days & set(r.preferred_days if r.preferred_days is not None else (r.default_days or []))]
+        ids = [r.id for r in rows if wanted_days <= set(r.preferred_days if r.preferred_days is not None else (r.default_days or []))]
         total = len(ids)
     else:
         total = db.scalar(select(func.count()).select_from(User).where(*where)) or 0
