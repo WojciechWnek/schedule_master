@@ -9,6 +9,7 @@ import EditDefaultsDialog from "../components/EditDefaultsDialog";
 import IconButton from "../components/IconButton";
 import { DAY_NAMES } from "./Preferences";
 import { shiftHours, useShiftTypes } from "../shiftTypes";
+import { EmployeeFilters, NO_FILTERS, effectivePrefs, filterEmployees, isFiltering, paginate } from "../employees";
 
 export default function Employees() {
   const qc = useQueryClient();
@@ -19,6 +20,11 @@ export default function Employees() {
   const shiftTypes = useShiftTypes().data ?? [];
   const defaultsQ = useQuery({ queryKey: ["defaults"], queryFn: api.defaults });
   const defaultsFor = new Map((defaultsQ.data ?? []).map((d) => [d.user_id, d]));
+  const [filters, setFilters] = useState<EmployeeFilters>(NO_FILTERS);
+  const [page, setPage] = useState(1);
+  const change = (f: Partial<EmployeeFilters>) => { setFilters({ ...filters, ...f }); setPage(1); };
+  const shown = filterEmployees(users, defaultsFor, filters);
+  const paged = paginate(shown, page);
   const locationName = (id: number | null) => locations.find((l) => l.id === id)?.name ?? "—";
   const [form, setForm] = useState({ name: "", email: "", password: "", role: "employee" as Role });
   const refresh = () => qc.invalidateQueries({ queryKey: ["users"] });
@@ -54,17 +60,30 @@ export default function Employees() {
         </div>
       )}
       {usersQ.isPending && <p className="note" role="status">Loading…</p>}
+      <div className="filters" role="search" aria-label="Filter employees">
+        <input type="search" aria-label="Search by name or email" placeholder="Search name or email" autoComplete="off" value={filters.search} onChange={(e) => change({ search: e.target.value })} />
+        <select aria-label="Preferred shift" value={String(filters.shift)} onChange={(e) => { const v = e.target.value; change({ shift: v === "all" || v === "none" ? v : +v }); }}>
+          <option value="all">All shifts</option>
+          {shiftTypes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          <option value="none">No shift set</option>
+        </select>
+        <fieldset className="chips day-filter"><legend className="sr-only">Preferred days (any of)</legend>
+          {DAY_NAMES.map((name, d) => (
+            <label key={d} className="chip"><input type="checkbox" checked={filters.days.includes(d)}
+              onChange={() => change({ days: filters.days.includes(d) ? filters.days.filter((x) => x !== d) : [...filters.days, d].sort() })} /> {name}</label>
+          ))}
+        </fieldset>
+        {isFiltering(filters) && <button type="button" onClick={() => change(NO_FILTERS)}>Clear filters</button>}
+      </div>
       <div className="table-wrap"><table>
         <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Preferred shift</th><th>Preferred days</th><th>Preferred location</th><th>Status</th><th /></tr></thead>
         <tbody>
-          {users.map((u) => {
+          {paged.items.map((u) => {
             // What auto-schedule would use: their own choice, otherwise the manager's default (marked as such).
             const d = defaultsFor.get(u.id);
-            const shiftId = u.preferred_shift ?? d?.shift ?? null;
+            const { shift: shiftId, days, location } = effectivePrefs(u, d);
             const shiftIndex = shiftTypes.findIndex((t) => t.id === shiftId);
             const shift = shiftTypes[shiftIndex];
-            const days = u.preferred_days ?? d?.days ?? null;
-            const location = u.preferred_location_id ?? d?.location_id ?? null;
             const isDefault = <small className="note default-tag">(default)</small>;
             return (
             <tr key={u.id}>
@@ -90,6 +109,16 @@ export default function Employees() {
           })}
         </tbody>
       </table></div>
+      {!usersQ.isPending && shown.length === 0 && <p className="note" role="status">{users.length ? "No employees match these filters." : "No employees yet."}</p>}
+      <nav className="pager" aria-label="Employees pages">
+        <span className="note" role="status">{shown.length === users.length ? `${users.length} people` : `${shown.length} of ${users.length} people`}</span>
+        <span className="spacer" />
+        {paged.pages > 1 && <>
+          <button type="button" disabled={paged.page <= 1} onClick={() => setPage(paged.page - 1)}>Previous</button>
+          <span className="note">Page {paged.page} of {paged.pages}</span>
+          <button type="button" disabled={paged.page >= paged.pages} onClick={() => setPage(paged.page + 1)}>Next</button>
+        </>}
+      </nav>
       <h2>Add person</h2>
       <form className="form-row" onSubmit={submit}>
         <input aria-label="Name" placeholder="Name" autoComplete="off" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
