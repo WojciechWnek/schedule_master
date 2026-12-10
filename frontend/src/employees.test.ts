@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Defaults, User } from "./api";
-import { NO_FILTERS, effectivePrefs, filterEmployees, isFiltering, paginate } from "./employees";
+import { NO_FILTERS, effectivePrefs, activeFilterCount, filterEmployees, paginate } from "./employees";
 
 const user = (id: number, name: string, over: Partial<User> = {}): User =>
   ({ id, name, email: `${name.toLowerCase()}@example.com`, role: "employee", is_active: true, preferred_shift: null, preferred_days: null, preferred_location_id: null, ...over });
@@ -18,7 +18,7 @@ describe("filterEmployees", () => {
 
   it("returns everyone without filters", () => {
     expect(filterEmployees(users, none, NO_FILTERS)).toHaveLength(3);
-    expect(isFiltering(NO_FILTERS)).toBe(false);
+    expect(activeFilterCount(NO_FILTERS)).toBe(0);
   });
   it("searches name and email, ignoring case and surrounding spaces", () => {
     expect(filterEmployees(users, none, { ...NO_FILTERS, search: "  BOB " }).map((u) => u.id)).toEqual([2]);
@@ -39,6 +39,14 @@ describe("filterEmployees", () => {
   });
   it("combines filters", () => {
     expect(filterEmployees(users, none, { search: "a", shift: 1, days: [1] }).map((u) => u.id)).toEqual([1]);
+  });
+});
+
+describe("activeFilterCount", () => {
+  it("counts shift and days, not the search text", () => {
+    expect(activeFilterCount({ search: "x", shift: "all", days: [] })).toBe(0);
+    expect(activeFilterCount({ search: "", shift: 1, days: [] })).toBe(1);
+    expect(activeFilterCount({ search: "", shift: "none", days: [0, 3] })).toBe(2);
   });
 });
 

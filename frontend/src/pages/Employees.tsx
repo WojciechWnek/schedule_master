@@ -6,11 +6,12 @@ import { api } from "../api";
 import { useAuth } from "../auth";
 import AddPersonDialog from "../components/AddPersonDialog";
 import ConfirmButton from "../components/ConfirmButton";
+import FiltersMenu from "../components/FiltersMenu";
 import EditDefaultsDialog from "../components/EditDefaultsDialog";
 import IconButton from "../components/IconButton";
 import { DAY_NAMES } from "./Preferences";
 import { shiftHours, useShiftTypes } from "../shiftTypes";
-import { EmployeeFilters, NO_FILTERS, effectivePrefs, filterEmployees, isFiltering, paginate } from "../employees";
+import { EmployeeFilters, NO_FILTERS, effectivePrefs, activeFilterCount, filterEmployees, paginate } from "../employees";
 
 export default function Employees() {
   const qc = useQueryClient();
@@ -63,18 +64,21 @@ export default function Employees() {
       {usersQ.isPending && <p className="note" role="status">Loading…</p>}
       <div className="filters" role="search" aria-label="Filter employees">
         <input type="search" aria-label="Search by name or email" placeholder="Search name or email" autoComplete="off" value={filters.search} onChange={(e) => change({ search: e.target.value })} />
-        <select aria-label="Preferred shift" value={String(filters.shift)} onChange={(e) => { const v = e.target.value; change({ shift: v === "all" || v === "none" ? v : +v }); }}>
-          <option value="all">All shifts</option>
-          {shiftTypes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-          <option value="none">No shift set</option>
-        </select>
-        <fieldset className="chips day-filter"><legend className="sr-only">Preferred days (any of)</legend>
-          {DAY_NAMES.map((name, d) => (
-            <label key={d} className="chip"><input type="checkbox" checked={filters.days.includes(d)}
-              onChange={() => change({ days: filters.days.includes(d) ? filters.days.filter((x) => x !== d) : [...filters.days, d].sort() })} /> {name}</label>
-          ))}
-        </fieldset>
-        {isFiltering(filters) && <button type="button" onClick={() => change(NO_FILTERS)}>Clear filters</button>}
+        <FiltersMenu count={activeFilterCount(filters)} onReset={() => change({ shift: "all", days: [] })}>
+          <label>Preferred shift
+            <select value={String(filters.shift)} onChange={(e) => { const v = e.target.value; change({ shift: v === "all" || v === "none" ? v : +v }); }}>
+              <option value="all">All shifts</option>
+              {shiftTypes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              <option value="none">No shift set</option>
+            </select>
+          </label>
+          <fieldset className="chips day-filter"><legend>Preferred days (any of)</legend>
+            {DAY_NAMES.map((name, d) => (
+              <label key={d} className="chip"><input type="checkbox" checked={filters.days.includes(d)}
+                onChange={() => change({ days: filters.days.includes(d) ? filters.days.filter((x) => x !== d) : [...filters.days, d].sort() })} /> {name}</label>
+            ))}
+          </fieldset>
+        </FiltersMenu>
       </div>
       <div className="table-wrap"><table>
         <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Preferred shift</th><th>Preferred days</th><th>Preferred location</th><th>Status</th><th /></tr></thead>

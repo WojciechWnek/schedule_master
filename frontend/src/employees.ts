@@ -21,7 +21,8 @@ export interface EmployeeFilters {
 }
 export const NO_FILTERS: EmployeeFilters = { search: "", shift: "all", days: [] };
 
-export const isFiltering = (f: EmployeeFilters) => f.search.trim() !== "" || f.shift !== "all" || f.days.length > 0;
+/** How many of the dropdown filters (shift, days) are set; the search box is shown on its own. */
+export const activeFilterCount = (f: EmployeeFilters) => Number(f.shift !== "all") + Number(f.days.length > 0);
 
 export function filterEmployees(users: User[], defaults: Map<number, Defaults>, f: EmployeeFilters): User[] {
   const q = f.search.trim().toLowerCase();
