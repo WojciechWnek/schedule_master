@@ -12,7 +12,7 @@ import Pager from "../components/Pager";
 import IconButton from "../components/IconButton";
 import { addDays, formatDateTime, formatTime, sameDay, startOfWeek } from "../dates";
 import { parsePage } from "../employees";
-import { hoursInWeek, movedShift, Segment, segmentKey, segmentsByCell } from "../schedule";
+import { hoursInWeek, movedShift, parseOrder, scheduleQuery, Segment, segmentKey, segmentsByCell } from "../schedule";
 import ShiftDialog, { DialogState } from "./ShiftDialog";
 import { invalidateSchedule } from "../refresh";
 
@@ -39,13 +39,15 @@ export default function Schedule() {
   const isManager = user?.role === "manager";
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
   const [dialog, setDialog] = useState<DialogState | null>(null);
-  const [order, setOrderState] = useState<RowOrder>("days"); // the server sorts and pages the rows
-  // The page lives in the URL (?page=), as on the Employees page; a new week or order starts again at page 1.
+  // Order and page live in the URL (?order=&page=, as the Employees page does with its filters) and are sent to the server,
+  // which sorts and pages the rows. A new week or order starts again at page 1.
   const [params] = useSearchParams();
   const navigate = useNavigate();
+  const order = parseOrder(params);
   const requestedPage = parsePage(params);
-  const goToPage = (n: number, replace = false) => navigate({ search: n > 1 ? `page=${n}` : "" }, { replace });
-  const setOrder = (o: RowOrder) => { setOrderState(o); goToPage(1, true); };
+  const go = (o: RowOrder, n: number, replace: boolean) => navigate({ search: scheduleQuery(o, n) }, { replace });
+  const goToPage = (n: number, replace = false) => go(order, n, replace);
+  const setOrder = (o: RowOrder) => go(o, 1, true);
   // The copy report doesn't time out, so remember it to close it once it no longer describes what's on screen. A new
   // id each time: sonner swallows a toast that reuses the id of one just dismissed.
   const copyReport = useRef<string | number>();

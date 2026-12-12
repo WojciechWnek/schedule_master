@@ -1,4 +1,4 @@
-import type { Shift, ShiftInput } from "./api";
+import type { RowOrder, Shift, ShiftInput } from "./api";
 import { addDays } from "./dates";
 
 /** The part of a shift that falls on one calendar day (a night shift yields one segment per day it touches). */
@@ -62,4 +62,20 @@ export function movedShift(shift: Shift, employeeId: number, dayDelta: number): 
     end: addDays(new Date(shift.end), dayDelta).toISOString(),
     position: shift.position,
   };
+}
+
+// The row order and page of the schedule live in the URL (?order=name&page=2) and are sent to the server, which does the
+// sorting and paging. The default order and page 1 are left out.
+export const DEFAULT_ORDER: RowOrder = "days";
+const ORDERS: RowOrder[] = ["days", "name", "shifts", "hours"];
+
+/** The order named in the URL; anything missing or unknown falls back to the default. */
+export const parseOrder = (p: URLSearchParams): RowOrder => ORDERS.find((o) => o === p.get("order")) ?? DEFAULT_ORDER;
+
+/** The page query string (no leading "?") for an order and page. */
+export function scheduleQuery(order: RowOrder, page: number): string {
+  const parts: string[] = [];
+  if (order !== DEFAULT_ORDER) parts.push(`order=${order}`);
+  if (page > 1) parts.push(`page=${page}`);
+  return parts.join("&");
 }
