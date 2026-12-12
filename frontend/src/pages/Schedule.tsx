@@ -7,6 +7,7 @@ import { api, ApiError, RowOrder, Shift, ShiftInput, User } from "../api";
 import { useAuth } from "../auth";
 import AutoScheduleDialog from "../components/AutoScheduleDialog";
 import ConfirmButton from "../components/ConfirmButton";
+import ExportMenu from "../components/ExportMenu";
 import Pager from "../components/Pager";
 import IconButton from "../components/IconButton";
 import { addDays, formatDateTime, formatTime, sameDay, startOfWeek } from "../dates";
@@ -178,10 +179,7 @@ export default function Schedule() {
             <IconButton key={value} tooltip={label} aria-label={label} aria-pressed={order === value} onClick={() => setOrder(value)}><Icon aria-hidden="true" /></IconButton>
           ))}
         </div>
-        <div className="actions" style={{ marginLeft: isManager ? undefined : "auto" }} role="group" aria-label="Export this week">
-          <button disabled={exportWeek.isPending} onClick={() => exportWeek.mutate("csv")}>Export CSV</button>
-          <button disabled={exportWeek.isPending} onClick={() => exportWeek.mutate("ics")}>Add to calendar (.ics)</button>
-        </div>
+        <ExportMenu busy={exportWeek.isPending} onExport={(kind) => exportWeek.mutate(kind)} />
         {isManager && (
           <div className="actions" style={{ marginLeft: "auto" }}>
             {drafts > 0
