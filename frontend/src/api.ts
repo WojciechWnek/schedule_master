@@ -1,4 +1,5 @@
 import { toOffsetISO } from "./dates";
+import { PAGE_SIZE } from "./employees";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
@@ -9,6 +10,9 @@ export interface Defaults { user_id: number; shift: number | null; days: number[
 /** One row of the manager's Employees list: the user plus their manager-only defaults. */
 export interface EmployeeRow extends User { defaults: Defaults }
 export interface EmployeePage { items: EmployeeRow[]; total: number; page: number; pages: number; page_size: number }
+/** Row orders of the schedule, sorted by the server: first day worked, name, most shifts, most hours. */
+export type RowOrder = "days" | "name" | "shifts" | "hours";
+export interface SchedulePage { items: User[]; total: number; page: number; pages: number; page_size: number }
 export interface ShiftType { id: number; name: string; start_time: string; end_time: string } // "HH:MM"
 export type ShiftTypeInput = Omit<ShiftType, "id">;
 export interface Location { id: number; name: string }
@@ -90,6 +94,9 @@ export const api = {
   changePassword: (current_password: string, new_password: string) =>
     request<{ access_token: string }>("/auth/change-password", { method: "POST", body: JSON.stringify({ current_password, new_password }) }),
   users: () => request<User[]>("/users"),
+  /** One page of the schedule's rows for the week from..to, ordered and paged by the server (GET /users/schedule). */
+  scheduleRows: (order: RowOrder, from: Date, to: Date, page: number) =>
+    request<SchedulePage>(`/users/schedule?order=${order}&from=${encodeURIComponent(toOffsetISO(from))}&to=${encodeURIComponent(toOffsetISO(to))}&page=${page}&page_size=${PAGE_SIZE}`),
   createUser: (u: { email: string; name: string; password: string; role: Role }) =>
     request<User>("/users", { method: "POST", body: JSON.stringify(u) }),
   updateUser: (id: number, u: Partial<{ name: string; password: string; role: Role; is_active: boolean }>) =>

@@ -1,13 +1,16 @@
 import math
+from datetime import UTC, datetime, timedelta
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import case, delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
+from ..config import settings
 from ..db import get_db
 from ..deps import current_user, require_manager
 from ..models import Location, Role, Shift, ShiftType, User
-from ..schemas import DefaultsIn, DefaultsOut, EmployeePage, EmployeeRow, PreferencesIn, UserCreate, UserOut, UserUpdate
+from ..schemas import DefaultsIn, DefaultsOut, EmployeePage, EmployeeRow, PreferencesIn, SchedulePage, UserCreate, UserOut, UserUpdate
 from ..security import hash_password
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -24,6 +27,75 @@ def list_users(
     if user.role == Role.manager:
         return db.scalars(select(User).order_by(User.name, User.id).limit(limit).offset(offset)).all()
     return [user]
+
+
+@router.get("/schedule", response_model=SchedulePage)
+def schedule_rows(
+    from_: datetime = Query(..., alias="from", description="Start of the week (with a UTC offset)"),
+    to: datetime = Query(..., description="End of the week (with a UTC offset)"),
+    order: Literal["name", "days", "shifts", "hours"] = Query(
+        "days", description='"days" (by first day worked), "name", "shifts" (most first) or "hours" (most first)'),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(10, ge=1, le=100),
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    """The rows of the schedule grid for the week from..to, ordered and paged here.
+
+    Rows are the active people, plus anyone inactive who still has a shift in the window. Employees only ever get
+    themselves. Orders (ties always by name, then id; people with nothing in the window come last):
+    days = by the first day they work, then by when that first shift starts; name; shifts / hours = most first, counting only
+    the part of each shift inside the window. A shift that began before `from` counts from `from`.
+    """
+    if from_.tzinfo is None or to.tzinfo is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "from/to must include a timezone offset")
+    if to - from_ > timedelta(days=settings.max_shift_query_days):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"from/to window may not exceed {settings.max_shift_query_days} days")
+    if user.role != Role.manager:
+        return SchedulePage(items=[UserOut.model_validate(user)], total=1, page=1, pages=1, page_size=page_size)
+
+    works = select(Shift.employee_id).where(Shift.start < to, Shift.end > from_)
+    where = or_(User.is_active.is_(True), User.id.in_(works))
+    total = db.scalar(select(func.count()).select_from(User).where(where)) or 0
+    pages = max(1, math.ceil(total / page_size))
+    page = min(page, pages)
+    offset = (page - 1) * page_size
+
+    if order == "name":
+        users = db.scalars(select(User).where(where).order_by(User.name, User.id).limit(page_size).offset(offset)).all()
+    elif order == "days":
+        first = (
+            select(Shift.employee_id.label("employee_id"),
+                   func.min(case((Shift.start > from_, Shift.start), else_=from_)).label("first_start"))
+            .where(Shift.start < to, Shift.end > from_)
+            .group_by(Shift.employee_id)
+            .subquery()
+        )
+        users = db.scalars(
+            select(User).outerjoin(first, first.c.employee_id == User.id).where(where)
+            .order_by(first.c.first_start.is_(None), first.c.first_start, User.name, User.id)  # nobody-scheduled last
+            .limit(page_size).offset(offset)
+        ).all()
+    else:
+        users = _busiest_first(db, order, from_, to, where)[offset:offset + page_size]
+    return SchedulePage(items=[UserOut.model_validate(u) for u in users], total=total, page=page, pages=pages, page_size=page_size)
+
+
+def _utc(d: datetime) -> datetime:
+    return d.replace(tzinfo=UTC) if d.tzinfo is None else d.astimezone(UTC)
+
+
+def _busiest_first(db: Session, order: str, from_: datetime, to: datetime, where) -> list[User]:
+    """Everyone matching `where`, most shifts (or most hours inside the window) first, ties by name. Totals are summed in Python because
+    interval arithmetic isn't portable between Postgres and SQLite; the window is capped, so the row count is small."""
+    lo, hi = _utc(from_), _utc(to)
+    count: dict[int, int] = {}
+    hours: dict[int, float] = {}
+    for employee_id, start, end in db.execute(select(Shift.employee_id, Shift.start, Shift.end).where(Shift.start < to, Shift.end > from_)):
+        count[employee_id] = count.get(employee_id, 0) + 1
+        hours[employee_id] = hours.get(employee_id, 0.0) + (min(_utc(end), hi) - max(_utc(start), lo)).total_seconds() / 3600
+    metric = count if order == "shifts" else hours
+    return sorted(db.scalars(select(User).where(where)).all(), key=lambda u: (-metric.get(u.id, 0), u.name, u.id))
 
 
 def _parse_shift(value: str | None) -> int | str | None:

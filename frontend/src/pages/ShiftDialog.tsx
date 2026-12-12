@@ -4,6 +4,7 @@ import { api, ApiError, Shift, User } from "../api";
 import TimeInput from "../components/TimeInput";
 import { formatDateTime } from "../dates";
 import { useDialog } from "../useDialog";
+import { invalidateSchedule } from "../refresh";
 
 export interface DialogState { employeeId: number; date: Date; shift?: Shift }
 
@@ -30,7 +31,7 @@ export default function ShiftDialog({ state, users, onClose }: { state: DialogSt
   useDialog(dialogRef, onClose, warnings.length > 0);
 
   const done = (s?: Shift) => {
-    qc.invalidateQueries({ queryKey: ["shifts"] });
+    invalidateSchedule(qc);
     if (s?.warnings.length) setWarnings(s.warnings); else onClose();
   };
   const onError = (e: unknown) => {

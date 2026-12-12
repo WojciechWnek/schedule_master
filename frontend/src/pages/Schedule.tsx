@@ -1,14 +1,26 @@
+import { ArrowDownAZ, CalendarDays, Clock, ListChecks, LucideIcon } from "lucide-react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { DragEvent, KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { api, ApiError, Shift, ShiftInput, User } from "../api";
+import { api, ApiError, RowOrder, Shift, ShiftInput, User } from "../api";
 import { useAuth } from "../auth";
 import AutoScheduleDialog from "../components/AutoScheduleDialog";
 import ConfirmButton from "../components/ConfirmButton";
+import Pager from "../components/Pager";
+import IconButton from "../components/IconButton";
 import { addDays, formatDateTime, formatTime, sameDay, startOfWeek } from "../dates";
+import { parsePage } from "../employees";
 import { hoursInWeek, movedShift, Segment, segmentKey, segmentsByCell } from "../schedule";
 import ShiftDialog, { DialogState } from "./ShiftDialog";
+import { invalidateSchedule } from "../refresh";
 
+const ORDERS: { value: RowOrder; label: string; Icon: LucideIcon }[] = [
+  { value: "days", label: "Sort by first working day", Icon: CalendarDays },
+  { value: "name", label: "Sort alphabetically by name", Icon: ArrowDownAZ },
+  { value: "shifts", label: "Sort by number of shifts, highest first", Icon: ListChecks },
+  { value: "hours", label: "Sort by hours scheduled, highest first", Icon: Clock },
+];
 const DAY_MS = 86_400_000;
 const dayFrac = (d: Date, dayStart: Date) => (+d - +dayStart) / DAY_MS;
 const hm = formatTime;
@@ -26,6 +38,13 @@ export default function Schedule() {
   const isManager = user?.role === "manager";
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
   const [dialog, setDialog] = useState<DialogState | null>(null);
+  const [order, setOrderState] = useState<RowOrder>("days"); // the server sorts and pages the rows
+  // The page lives in the URL (?page=), as on the Employees page; a new week or order starts again at page 1.
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const requestedPage = parsePage(params);
+  const goToPage = (n: number, replace = false) => navigate({ search: n > 1 ? `page=${n}` : "" }, { replace });
+  const setOrder = (o: RowOrder) => { setOrderState(o); goToPage(1, true); };
   // The copy report doesn't time out, so remember it to close it once it no longer describes what's on screen. A new
   // id each time: sonner swallows a toast that reuses the id of one just dismissed.
   const copyReport = useRef<string | number>();
@@ -34,7 +53,7 @@ export default function Schedule() {
   const copy = useMutation({
     mutationFn: () => api.copyWeek(addDays(weekStart, -7), weekStart),
     onSuccess: (r) => {
-      qc.invalidateQueries({ queryKey: ["shifts"] });
+      invalidateSchedule(qc);
       if (!r.created.length && !r.skipped.length) { toast.info("The previous week has no shifts to copy."); return; }
       const title = `Copied ${r.created.length} shift(s) from the previous week as drafts. Publish the week when it's ready for employees.`;
       if (!r.skipped.length) { toast.success(title); return; }
@@ -48,14 +67,14 @@ export default function Schedule() {
   });
   const clear = useMutation({
     mutationFn: () => api.clearWeek(weekStart),
-    onSuccess: (r) => { toast.success(`Deleted ${r.deleted} shift(s).`); qc.invalidateQueries({ queryKey: ["shifts"] }); },
+    onSuccess: (r) => { toast.success(`Deleted ${r.deleted} shift(s).`); invalidateSchedule(qc); },
     onError: (e: Error) => toast.error(`Couldn't clear the week: ${e.message}`),
   });
   const publish = useMutation({
     mutationFn: (published: boolean) => api.publishWeek(weekStart, published),
     onSuccess: (r, published) => {
       toast.success(published ? `Published ${r.changed} shift(s). Employees can see them now.` : `Moved ${r.changed} shift(s) back to draft. Employees can't see them.`);
-      qc.invalidateQueries({ queryKey: ["shifts"] });
+      invalidateSchedule(qc);
     },
     onError: (e: Error) => toast.error(`Couldn't update the week: ${e.message}`),
   });
@@ -93,7 +112,7 @@ export default function Schedule() {
       const c = other?.conflicting_shift;
       toast.error(`Couldn't move the shift: ${e.message}`, c && { description: `${formatDateTime(c.start)} – ${formatDateTime(c.end)}` });
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: ["shifts"] }),
+    onSettled: () => invalidateSchedule(qc),
   });
   const dragOver = (e: DragEvent, u: User, cell: string) => {
     if (!dragged.current || !u.is_active) return; // the server rejects shifts for inactive people
@@ -115,24 +134,31 @@ export default function Schedule() {
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart]);
   const weekEnd = addDays(weekStart, 7);
   // Switching weeks closes the previous week's copy report, which no longer describes what's on screen.
-  const goToWeek = (d: Date) => { setWeekStart(d); dismissCopyReport(); };
+  const goToWeek = (d: Date) => { setWeekStart(d); goToPage(1, true); dismissCopyReport(); };
 
-  const usersQ = useQuery({ queryKey: ["users"], queryFn: api.users });
+  const rowsQ = useQuery({
+    queryKey: ["users", "schedule", order, weekStart.toISOString(), requestedPage],
+    queryFn: () => api.scheduleRows(order, weekStart, weekEnd, requestedPage),
+    placeholderData: keepPreviousData,
+  });
+  const usersQ = useQuery({ queryKey: ["users"], queryFn: api.users }); // everyone, for the shift dialog's employee list
   const shiftsQ = useQuery({
     queryKey: ["shifts", weekStart.toISOString()],
     queryFn: () => api.shifts(weekStart, weekEnd),
     placeholderData: keepPreviousData, // keep showing the old week (dimmed) instead of a blank grid while the next one loads
   });
   const users = usersQ.data ?? [];
+  const rows: User[] = rowsQ.data?.items ?? [];
+  const total = rowsQ.data?.total ?? 0;
+  const page = rowsQ.data?.page ?? requestedPage; // the server clamps a page past the end
+  const pages = rowsQ.data?.pages ?? 1;
   const shifts = useMemo(() => shiftsQ.data ?? [], [shiftsQ.data]);
-  const loadError = usersQ.error ?? shiftsQ.error;
+  const loadError = rowsQ.error ?? usersQ.error ?? shiftsQ.error;
   // "Clear week" removes shifts that START in the week (same rule the server uses), so that's the number to confirm.
   const startingThis = shifts.filter((s) => +new Date(s.start) >= +weekStart && +new Date(s.start) < +weekEnd);
   const startingThisWeek = startingThis.length;
   const drafts = startingThis.filter((s) => !s.published).length; // only managers receive drafts from the API
   const weekBusy = shiftsQ.isPlaceholderData || copy.isPending || clear.isPending || publish.isPending || move.isPending;
-  const rows: User[] = users.filter((u) => u.is_active || shifts.some((s) => s.employee_id === u.id));
-
   // Group once per data/week change instead of re-filtering every cell on every render.
   const cells = useMemo(() => segmentsByCell(shifts, days), [shifts, days]);
   const hours = useMemo(() => hoursInWeek(shifts, days), [shifts, days]);
@@ -146,7 +172,12 @@ export default function Schedule() {
         <button onClick={() => goToWeek(startOfWeek(new Date()))}>Today</button>
         <button onClick={() => goToWeek(addDays(weekStart, 7))} aria-label="Next week">→</button>
         <h2 aria-live="polite">{days[0].toLocaleDateString([], { day: "numeric", month: "short" })} – {days[6].toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })}</h2>
-        {(shiftsQ.isFetching || usersQ.isFetching) && <span className="note" role="status">Loading…</span>}
+        {(shiftsQ.isFetching || rowsQ.isFetching) && <span className="note" role="status">Loading…</span>}
+        <div className="segmented" role="group" aria-label="Order the rows">
+          {ORDERS.map(({ value, label, Icon }) => (
+            <IconButton key={value} tooltip={label} aria-label={label} aria-pressed={order === value} onClick={() => setOrder(value)}><Icon aria-hidden="true" /></IconButton>
+          ))}
+        </div>
         <div className="actions" style={{ marginLeft: isManager ? undefined : "auto" }} role="group" aria-label="Export this week">
           <button disabled={exportWeek.isPending} onClick={() => exportWeek.mutate("csv")}>Export CSV</button>
           <button disabled={exportWeek.isPending} onClick={() => exportWeek.mutate("ics")}>Add to calendar (.ics)</button>
@@ -174,7 +205,7 @@ export default function Schedule() {
       {loadError && (
         <div className="card load-error" role="alert">
           <p className="error">Couldn't load the schedule: {loadError.message}</p>
-          <button onClick={() => { void usersQ.refetch(); void shiftsQ.refetch(); }}>Try again</button>
+          <button onClick={() => { void rowsQ.refetch(); void usersQ.refetch(); void shiftsQ.refetch(); }}>Try again</button>
         </div>
       )}
       <div className="grid-wrap" aria-busy={shiftsQ.isFetching} style={shiftsQ.isPlaceholderData ? { opacity: 0.55 } : undefined}>
@@ -238,10 +269,11 @@ export default function Schedule() {
                 <td className="hours" data-label="Hours">{(hours.get(u.id) ?? 0).toFixed(1)}</td>
               </tr>
             ))}
-            {rows.length === 0 && !loadError && !usersQ.isPending && <tr><td colSpan={9} className="center empty-row">No employees yet. A manager can add people under Employees.</td></tr>}
+            {rows.length === 0 && !loadError && !rowsQ.isPending && <tr><td colSpan={9} className="center empty-row">No employees yet. A manager can add people under Employees.</td></tr>}
           </tbody>
         </table>
       </div>
+      <Pager label="Schedule pages" page={page} pages={pages} onPage={(n) => goToPage(n)} summary={`${total} ${total === 1 ? "person" : "people"}`} />
       {dialog && <ShiftDialog state={dialog} users={users.filter((u) => u.is_active || u.id === dialog.employeeId)} onClose={() => setDialog(null)} />}
     </div>
   );

@@ -513,3 +513,109 @@ def test_user_search_pagination(client, manager):
     assert (paged["total"], paged["pages"], paged["page"], len(paged["items"])) == (2, 2, 2, 1)
     for bad in ({"page": 0}, {"page_size": 0}, {"page_size": 101}):
         assert search(client, manager, **bad).status_code == 422
+
+
+# --- GET /users/schedule: the schedule grid's rows, ordered and paged by the server ---
+
+ORDER_WINDOW = {"from": "2030-01-07T00:00:00+00:00", "to": "2030-01-14T00:00:00+00:00"}
+
+
+def _add_user(client, manager, name):
+    body = {"name": name, "email": f"{name.lower()}@x.com", "password": "password1", "role": "employee"}
+    r = client.post("/users", json=body, headers=manager)
+    assert r.status_code == 201, r.text
+    return r.json()["id"]
+
+
+def _page(client, headers, **params):
+    r = client.get("/users/schedule", params={**ORDER_WINDOW, **params}, headers=headers)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _names(client, headers, **params):
+    return [u["name"] for u in _page(client, headers, page_size=100, **params)["items"]]
+
+
+def _post_shift(client, manager, emp, day, start, end):
+    d = f"2030-01-{day:02d}T"
+    r = client.post("/shifts", json=shift(emp, f"{d}{start:02d}:00:00Z", f"{d}{end:02d}:00:00Z"), headers=manager)
+    assert r.status_code == 201, r.text
+
+
+def test_schedule_rows_default_order_is_first_day_worked(client, manager):
+    amy, zed = _add_user(client, manager, "Amy"), _add_user(client, manager, "Zed")  # Boss, Emp, Emp2 are ids 1-3
+    _post_shift(client, manager, 2, 9, 9, 17)  # Emp: Wednesday ...
+    _post_shift(client, manager, 2, 8, 9, 17)  # ... and Tuesday: Tuesday is their first day
+    _post_shift(client, manager, 3, 7, 14, 22)  # Emp2: Monday afternoon
+    _post_shift(client, manager, amy, 7, 6, 14)  # Amy: Monday morning
+    assert zed
+    # Monday morning, Monday afternoon, Tuesday, then nobody-scheduled alphabetically (Boss, Zed)
+    assert _names(client, manager) == ["Amy", "Emp2", "Emp", "Boss", "Zed"]
+    assert _names(client, manager, order="days") == ["Amy", "Emp2", "Emp", "Boss", "Zed"]
+    assert _names(client, manager, order="name") == ["Amy", "Boss", "Emp", "Emp2", "Zed"]
+
+
+def test_schedule_rows_window_inactive_people_and_drafts(client, manager):
+    amy = _add_user(client, manager, "Amy")
+    # Emp: a night shift that began Sunday evening counts from the start of the window; Amy starts Monday 06:00
+    assert client.post("/shifts", json=shift(2, "2030-01-06T22:00:00Z", "2030-01-07T05:00:00Z"), headers=manager).status_code == 201
+    _post_shift(client, manager, amy, 7, 6, 14)
+    _post_shift(client, manager, 3, 14, 6, 14)  # Emp2's only shift is a week later: outside the window
+    assert _names(client, manager) == ["Emp", "Amy", "Boss", "Emp2"]
+    # an inactive person is a row only while they still have a shift in the window
+    _post_shift(client, manager, 3, 8, 6, 14)
+    assert client.patch("/users/3", json={"is_active": False}, headers=manager).status_code == 200
+    assert "Emp2" in _names(client, manager)
+    assert client.patch("/users/2", json={"is_active": False}, headers=manager).status_code == 200
+    assert _names(client, manager, order="name") == ["Amy", "Boss", "Emp", "Emp2"]  # Emp still has a shift
+    assert client.delete("/shifts/1", headers=manager).status_code == 204  # Emp's only shift
+    assert _names(client, manager, order="name") == ["Amy", "Boss", "Emp2"]
+
+
+def test_schedule_rows_by_most_shifts_or_hours(client, manager):
+    amy = _add_user(client, manager, "Amy")
+    for emp, day, start, end in (
+        (2, 7, 9, 12), (2, 8, 9, 12), (2, 9, 9, 12),  # Emp: 3 shifts, 9 hours
+        (3, 7, 8, 18), (3, 8, 8, 18),  # Emp2: 2 shifts, 20 hours
+        (amy, 7, 8, 10), (amy, 8, 8, 10), (amy, 9, 8, 10),  # Amy: 3 shifts, 6 hours
+    ):
+        _post_shift(client, manager, emp, day, start, end)
+    # most shifts: Amy and Emp tie on 3 (alphabetical), then Emp2, then Boss with none
+    assert _names(client, manager, order="shifts") == ["Amy", "Emp", "Emp2", "Boss"]
+    # most hours: Emp2 20h, Emp 9h, Amy 6h, Boss 0
+    assert _names(client, manager, order="hours") == ["Emp2", "Emp", "Amy", "Boss"]
+
+
+def test_schedule_rows_hours_count_only_time_inside_the_window(client, manager):
+    # Emp works 4h inside the window (a night shift across `from`); Emp2 works 6h inside it
+    assert client.post("/shifts", json=shift(2, "2030-01-06T20:00:00Z", "2030-01-07T04:00:00Z"), headers=manager).status_code == 201
+    _post_shift(client, manager, 3, 8, 8, 14)
+    assert _names(client, manager, order="hours")[:2] == ["Emp2", "Emp"]
+    assert _names(client, manager, order="shifts")[:2] == ["Emp", "Emp2"]  # one each: alphabetical
+
+
+def test_schedule_rows_are_paged(client, manager):
+    for name in ("Amy", "Bea", "Cal", "Dee", "Eli", "Fay", "Gus"):
+        _add_user(client, manager, name)  # 10 people in all
+    first = _page(client, manager, order="name", page_size=4)
+    last = _page(client, manager, order="name", page_size=4, page=3)
+    assert (first["total"], first["pages"], first["page"], first["page_size"]) == (10, 3, 1, 4)
+    assert [u["name"] for u in first["items"]] == ["Amy", "Bea", "Boss", "Cal"]
+    assert [u["name"] for u in last["items"]] == ["Fay", "Gus"]
+    assert _page(client, manager, order="name", page_size=4, page=99)["page"] == 3  # clamped to the last page
+    # every order pages the same people exactly once
+    for order in ("days", "name", "shifts", "hours"):
+        seen = [u["name"] for p in (1, 2, 3) for u in _page(client, manager, order=order, page_size=4, page=p)["items"]]
+        assert len(seen) == 10 and len(set(seen)) == 10, order
+
+
+def test_schedule_rows_validation_and_employees(client, manager, employee):
+    for params in ({}, {"from": ORDER_WINDOW["from"]}, {**ORDER_WINDOW, "order": "bogus"}, {**ORDER_WINDOW, "page": 0},
+                   {**ORDER_WINDOW, "page_size": 0}, {**ORDER_WINDOW, "page_size": 101},
+                   {"from": "2030-01-07T00:00:00", "to": "2030-01-14T00:00:00"},  # no offset
+                   {"from": "2030-01-01T00:00:00+00:00", "to": "2030-03-01T00:00:00+00:00"}):  # too wide
+        assert client.get("/users/schedule", params=params, headers=manager).status_code == 422, params
+    assert client.get("/users/schedule", params=ORDER_WINDOW).status_code == 401
+    only_me = _page(client, employee)
+    assert [u["name"] for u in only_me["items"]] == ["Emp"] and only_me["total"] == 1  # employees only ever see themselves

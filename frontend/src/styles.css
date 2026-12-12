@@ -138,6 +138,11 @@ td.actions, th.actions { display: table-cell; }
 
 /* schedule */
 .toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 16px; flex-wrap: wrap; }
+.segmented { display: inline-flex; margin-left: 8px; }
+.segmented button { border-radius: 0; margin-left: -1px; }
+.segmented button:first-child { margin-left: 0; border-radius: 2px 0 0 2px; }
+.segmented button:last-child { border-radius: 0 2px 2px 0; }
+.segmented button[aria-pressed=true] { background: var(--ink); color: var(--sheet); position: relative; }
 .toolbar h2 { margin: 0 12px; font-size: 24px; }
 .grid-wrap { overflow-x: auto; }
 .week { table-layout: fixed; min-width: 960px; border: 1px solid var(--ink); }

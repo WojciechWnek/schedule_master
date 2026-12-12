@@ -101,6 +101,15 @@ class EmployeePage(BaseModel):
     page_size: int
 
 
+class SchedulePage(BaseModel):
+    """One page of the schedule's rows (see GET /users/schedule)."""
+    items: list[UserOut]
+    total: int  # rows across all pages
+    page: int  # the page returned (the requested one, clamped to the last page)
+    pages: int
+    page_size: int
+
+
 ClockTime = Annotated[str, Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$", description='"HH:MM", 24-hour')]
 
 

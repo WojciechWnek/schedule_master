@@ -10,6 +10,7 @@ import ConfirmButton from "../components/ConfirmButton";
 import FiltersMenu from "../components/FiltersMenu";
 import EditDefaultsDialog from "../components/EditDefaultsDialog";
 import IconButton from "../components/IconButton";
+import Pager from "../components/Pager";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip";
 import { DAY_NAMES } from "./Preferences";
 import { shiftHours, useShiftTypes } from "../shiftTypes";
@@ -144,15 +145,8 @@ export default function Employees() {
         </tbody>
       </table></div>
       {usersQ.isSuccess && total === 0 && <p className="note" role="status">{narrowed ? "No employees match these filters." : "No employees yet."}</p>}
-      <nav className="pager" aria-label="Employees pages">
-        <span className="note" role="status">{narrowed ? `${total} ${total === 1 ? "person matches" : "people match"}` : `${total} people`}</span>
-        <span className="spacer" />
-        {pages > 1 && <>
-          <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button>
-          <span className="note">Page {page} of {pages}</span>
-          <button type="button" disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</button>
-        </>}
-      </nav>
+      <Pager label="Employees pages" page={page} pages={pages} onPage={setPage}
+             summary={narrowed ? `${total} ${total === 1 ? "person matches" : "people match"}` : `${total} people`} />
     </div>
   );
 }

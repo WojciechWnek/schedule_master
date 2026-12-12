@@ -6,6 +6,7 @@ import { addDays } from "../dates";
 import { shiftHours, useShiftTypes } from "../shiftTypes";
 import { Button } from "./ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "./ui/dialog";
+import { invalidateSchedule } from "../refresh";
 
 const MODES: { value: ScheduleMode; name: string; help: string }[] = [
   { value: "preferences", name: "Follow preferences", help: "Schedules everyone exactly on their preferred shift and days." },
@@ -24,7 +25,7 @@ export default function AutoScheduleDialog({ weekStart }: { weekStart: Date }) {
   const [result, setResult] = useState<AutoScheduleResult | null>(null);
   const auto = useMutation({
     mutationFn: () => api.autoSchedule(weekStart, mode),
-    onSuccess: (r) => { setResult(r); qc.invalidateQueries({ queryKey: ["shifts"] }); },
+    onSuccess: (r) => { setResult(r); invalidateSchedule(qc); },
     onError: (e: Error) => toast.error(`Couldn't auto-schedule: ${e.message}`),
   });
   // Stays open while running, so the report of what was created and skipped can't be lost.
