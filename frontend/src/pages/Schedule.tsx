@@ -175,7 +175,8 @@ export default function Schedule() {
         <button onClick={() => goToWeek(startOfWeek(new Date()))}>Today</button>
         <button onClick={() => goToWeek(addDays(weekStart, 7))} aria-label="Next week">→</button>
         <h2 aria-live="polite">{days[0].toLocaleDateString([], { day: "numeric", month: "short" })} – {days[6].toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })}</h2>
-        {(shiftsQ.isFetching || rowsQ.isFetching) && <span className="note" role="status">Loading…</span>}
+        {/* always rendered, with fixed width, so showing it never shifts the toolbar */}
+        <span className="note toolbar-status" role="status">{(shiftsQ.isFetching || rowsQ.isFetching) ? "Loading…" : ""}</span>
         <div className="segmented" role="group" aria-label="Order the rows">
           {ORDERS.map(({ value, label, Icon }) => (
             <IconButton key={value} tooltip={label} aria-label={label} aria-pressed={order === value} onClick={() => setOrder(value)}><Icon aria-hidden="true" /></IconButton>
@@ -183,7 +184,7 @@ export default function Schedule() {
         </div>
         <ExportMenu busy={exportWeek.isPending} onExport={(kind) => exportWeek.mutate(kind)} />
         {isManager && (
-          <div className="actions" style={{ marginLeft: "auto" }}>
+          <div className="actions toolbar-row">
             {drafts > 0
               ? <button className="primary" disabled={weekBusy} onClick={() => publish.mutate(true)}>{publish.isPending ? "Publishing…" : `Publish ${drafts} draft shift${drafts === 1 ? "" : "s"}`}</button>
               : startingThisWeek > 0 && (
