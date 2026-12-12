@@ -1,4 +1,5 @@
 import { ReactNode, useEffect, useId, useRef, useState } from "react";
+import { Button } from "./ui/button";
 
 /**
  * A "Filters" button that opens a small panel for its children. Changes made inside apply as they happen (there is no
@@ -21,16 +22,16 @@ export default function FiltersMenu({ count, onReset, children }: { count: numbe
   }, [open]);
 
   return (
-    <div className="menu" ref={root}
+    <div className="relative ml-auto" ref={root}
       onKeyDown={(e) => { if (e.key === "Escape" && open && !inDropdown(e.target)) { e.stopPropagation(); setOpen(false); button.current?.focus(); } }}
       onBlur={(e) => { if (open && e.relatedTarget && !root.current?.contains(e.relatedTarget as Node) && !inDropdown(e.relatedTarget)) setOpen(false); }}>
-      <button type="button" ref={button} className={count ? "menu-btn active" : "menu-btn"} aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}>
-        Filters{count > 0 && <span className="menu-count" aria-label={`, ${count} applied`}>{count}</span>}
-      </button>
+      <Button type="button" variant="outline" ref={button} className={count ? "font-semibold" : undefined} aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}>
+        Filters{count > 0 && <span className="min-w-5 rounded-full bg-ink px-1.5 text-center text-[13px] text-sheet" aria-label={`, ${count} applied`}>{count}</span>}
+      </Button>
       {open && (
-        <div className="menu-panel" id={panelId} role="group" aria-label="Filters">
+        <div className="absolute top-[calc(100%+4px)] right-0 z-20 grid w-[min(340px,86vw)] gap-4 rounded-md border border-ink bg-popover p-4 shadow-pop" id={panelId} role="group" aria-label="Filters">
           {children}
-          <div className="actions"><button type="button" disabled={count === 0} onClick={onReset}>Reset filters</button></div>
+          <div><Button type="button" variant="outline" disabled={count === 0} onClick={onReset}>Reset filters</Button></div>
         </div>
       )}
     </div>

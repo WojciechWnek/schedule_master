@@ -3,6 +3,9 @@ import { ShiftType, ShiftTypeInput } from "../api";
 import { Button } from "./ui/button";
 import TimeInput from "./TimeInput";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "./ui/dialog";
+import { Input } from "./ui/input";
+import { Label } from "./ui/label";
+import { ErrorText } from "./ui/typography";
 
 interface Props {
   title: string;
@@ -34,14 +37,14 @@ export default function ShiftTypeDialog({ title, shiftType, onSave, children }: 
       <DialogTrigger asChild>{children}</DialogTrigger>
       <DialogContent showCloseButton={false}>
         <DialogHeader>
-          <DialogTitle className="m-0">{title}</DialogTitle>
-          <DialogDescription className="m-0">An end time earlier than the start means the shift ends the next day. Shifts already on the calendar don't change.</DialogDescription>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>An end time earlier than the start means the shift ends the next day. Shifts already on the calendar don't change.</DialogDescription>
         </DialogHeader>
-        <form className="defaults-form" onSubmit={submit}>
-          <label>Name<input value={form.name} maxLength={60} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></label>
-          <label>Starts<TimeInput value={form.start_time} onChange={(v) => setForm({ ...form, start_time: v })} /></label>
-          <label>Ends<TimeInput value={form.end_time} onChange={(v) => setForm({ ...form, end_time: v })} /></label>
-          {same && <p className="error" role="alert">Start and end must differ.</p>}
+        <form className="grid gap-3.5" onSubmit={submit}>
+          <Label>Name<Input value={form.name} maxLength={60} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></Label>
+          <Label>Starts<TimeInput value={form.start_time} onChange={(v) => setForm({ ...form, start_time: v })} /></Label>
+          <Label>Ends<TimeInput value={form.end_time} onChange={(v) => setForm({ ...form, end_time: v })} /></Label>
+          {same && <ErrorText role="alert">Start and end must differ.</ErrorText>}
           <DialogFooter>
             <DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose>
             <Button type="submit" disabled={saving || same || !form.name.trim()}>{saving ? "Saving…" : "Save"}</Button>

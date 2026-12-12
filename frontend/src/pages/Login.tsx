@@ -1,7 +1,13 @@
+import { cn } from "cn";
 import { FormEvent, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { useAuth } from "../auth";
 import Logo from "../components/Logo";
+import { Button } from "../components/ui/button";
+import { card } from "../components/ui/card";
+import { Input } from "../components/ui/input";
+import { Label } from "../components/ui/label";
+import { ErrorText, Title } from "../components/ui/typography";
 
 export default function Login() {
   const { user, login } = useAuth();
@@ -17,14 +23,14 @@ export default function Login() {
   }
 
   return (
-    <form className="card login" onSubmit={submit}>
+    <form className={cn(card, "mx-auto my-[72px] grid max-w-[380px] gap-3.5")} onSubmit={submit}>
       <Logo />
-      <h1>Sign in</h1>
-      <label>Email<input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus /></label>
-      <label>Password<input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
-      {error && <p className="error" role="alert">{error}</p>}
-      <button className="primary">Sign in</button>
-      <p className="center">Don't have an account? <Link to="/signup">Sign up</Link></p>
+      <Title>Sign in</Title>
+      <Label>Email<Input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus /></Label>
+      <Label>Password<Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></Label>
+      {error && <ErrorText role="alert">{error}</ErrorText>}
+      <Button>Sign in</Button>
+      <p className="mx-auto text-center text-muted-foreground">Don't have an account? <Link to="/signup" className="text-ink underline">Sign up</Link></p>
     </form>
   );
 }

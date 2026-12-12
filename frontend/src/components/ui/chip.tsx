@@ -1,0 +1,12 @@
+import { cn } from "cn"
+
+/** A radio button or checkbox drawn as a toggle chip. */
+function Chip({ children, className, ...input }: React.ComponentProps<"input">) {
+  return (
+    <label className={cn("inline-flex items-center gap-2 border border-ink bg-background px-3.5 py-2 text-base text-foreground has-checked:bg-ink has-checked:text-sheet has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring", className)}>
+      <input className="absolute size-0 opacity-0" {...input} /> {children}
+    </label>
+  )
+}
+
+export { Chip }

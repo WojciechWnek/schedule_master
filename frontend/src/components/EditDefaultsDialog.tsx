@@ -9,6 +9,8 @@ import IconButton from "./IconButton";
 import { Button } from "./ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "./ui/dialog";
 import Dropdown from "./Dropdown";
+import { Chip } from "./ui/chip";
+import { Label } from "./ui/label";
 
 interface Props { user: User; defaults: Defaults | undefined; locations: Location[]; shiftTypes: ShiftType[] }
 
@@ -44,37 +46,36 @@ export default function EditDefaultsDialog({ user, defaults, locations, shiftTyp
       </DialogTrigger>
       <DialogContent showCloseButton={false} className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="m-0">Default preferences for {user.name}</DialogTitle>
-          <DialogDescription className="m-0">
+          <DialogTitle>Default preferences for {user.name}</DialogTitle>
+          <DialogDescription>
             Only managers can see these. Auto-schedule uses them when {user.name} hasn't chosen their own.
             {(user.preferred_shift || user.preferred_days) && ` ${user.name} has chosen their own preferences, which come first.`}
           </DialogDescription>
         </DialogHeader>
-        <form className="defaults-form" onSubmit={submit}>
-          <fieldset>
-            <legend>Shift</legend>
-            <div className="chips">
+        <form className="grid gap-3.5" onSubmit={submit}>
+          <fieldset className="grid gap-1.5">
+            <legend className="mb-1.5 text-sm text-muted-foreground">Shift</legend>
+            <div className="flex flex-wrap gap-2">
               {[null, ...shiftTypes].map((t) => (
-                <label key={t?.id ?? "none"} className="chip">
-                  <input type="radio" name="default-shift" checked={shift === (t?.id ?? null)} onChange={() => setShift(t?.id ?? null)} />
+                <Chip key={t?.id ?? "none"} className="px-3 py-1.5 text-sm" type="radio" name="default-shift" checked={shift === (t?.id ?? null)} onChange={() => setShift(t?.id ?? null)}>
                   {t ? `${t.name}, ${shiftHours(t)}` : "Not set"}
-                </label>
+                </Chip>
               ))}
             </div>
           </fieldset>
-          <fieldset>
-            <legend>Working days (choose {DAYS_REQUIRED}, or none)</legend>
-            <div className="chips">
+          <fieldset className="grid gap-1.5">
+            <legend className="mb-1.5 text-sm text-muted-foreground">Working days (choose {DAYS_REQUIRED}, or none)</legend>
+            <div className="flex flex-wrap gap-2">
               {DAY_NAMES.map((name, d) => (
-                <label key={d} className="chip"><input type="checkbox" checked={days.includes(d)} onChange={() => toggleDay(d)} /> {name}</label>
+                <Chip key={d} className="px-3 py-1.5 text-sm" type="checkbox" checked={days.includes(d)} onChange={() => toggleDay(d)}>{name}</Chip>
               ))}
             </div>
-            <p className={daysOk ? "note" : "error"} aria-live="polite">{days.length} of {DAYS_REQUIRED} selected</p>
+            <p className={daysOk ? "text-sm text-muted-foreground" : "text-sm font-medium text-destructive"} aria-live="polite">{days.length} of {DAYS_REQUIRED} selected</p>
           </fieldset>
-          <label>Location
+          <Label>Location
             <Dropdown value={String(locationId ?? "")} onChange={(v) => setLocationId(v ? Number(v) : null)}
                       options={[{ value: "", label: "Not set" }, ...locations.map((l) => ({ value: String(l.id), label: l.name }))]} />
-          </label>
+          </Label>
           <DialogFooter>
             <DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose>
             <Button type="submit" disabled={!daysOk || save.isPending}>{save.isPending ? "Saving…" : "Save"}</Button>

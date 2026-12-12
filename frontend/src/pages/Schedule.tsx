@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { ArrowDownAZ, CalendarDays, Clock, ListChecks, LucideIcon } from "lucide-react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { DragEvent, KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -15,6 +16,10 @@ import { Limit, parseLimit, parsePage } from "../employees";
 import { hoursInWeek, movedShift, parseOrder, scheduleQuery, Segment, segmentKey, segmentsByCell } from "../schedule";
 import ShiftDialog, { DialogState } from "./ShiftDialog";
 import { invalidateSchedule } from "../refresh";
+import ShiftBlock from "../components/ShiftBlock";
+import { Button } from "../components/ui/button";
+import { Card } from "../components/ui/card";
+import { ErrorText } from "../components/ui/typography";
 
 const ORDERS: { value: RowOrder; label: string; Icon: LucideIcon }[] = [
   { value: "days", label: "Sort by first working day", Icon: CalendarDays },
@@ -23,6 +28,10 @@ const ORDERS: { value: RowOrder; label: string; Icon: LucideIcon }[] = [
   { value: "hours", label: "Sort by hours scheduled, highest first", Icon: Clock },
 ];
 const DAY_MS = 86_400_000;
+const HEAD = "border-b-2 border-l border-b-ink p-2 text-left text-sm font-medium first:border-l-0";
+// On phones a cell is a labelled line of the person's week, and empty days are left out.
+const CELL = "relative h-[76px] border-b border-l p-2 align-top phone:hidden phone:h-auto phone:border-l-0 phone:px-3 phone:py-2 phone:before:text-sm phone:before:text-muted-foreground phone:before:content-[attr(data-label)] phone:has-[[data-shift]]:grid phone:has-[[data-shift]]:grid-cols-[90px_1fr] phone:has-[[data-shift]]:gap-2";
+const SUB = "block font-normal text-muted-foreground";
 const dayFrac = (d: Date, dayStart: Date) => (+d - +dayStart) / DAY_MS;
 const hm = formatTime;
 const longDay = (d: Date) => d.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
@@ -69,7 +78,7 @@ export default function Schedule() {
       // The skipped list needs reading, so this one stays until closed, the next copy, or the week changes.
       copyReport.current = toast.warning(title, {
         duration: Infinity,
-        description: <><strong>Skipped:</strong><ul className="toast-list">{r.skipped.map((m) => <li key={m}>{m}</li>)}</ul></>,
+        description: <><strong>Skipped:</strong><ul className="mt-1.5 max-h-[40vh] list-disc overflow-y-auto pl-[18px]">{r.skipped.map((m) => <li key={m}>{m}</li>)}</ul></>,
       });
     },
     onError: (e: Error) => toast.error(`Couldn't copy: ${e.message}`),
@@ -176,31 +185,31 @@ export default function Schedule() {
 
   return (
     <div>
-      <div className="toolbar">
-        <button onClick={() => goToWeek(addDays(weekStart, -7))} aria-label="Previous week">←</button>
-        <button onClick={() => goToWeek(startOfWeek(new Date()))}>Today</button>
-        <button onClick={() => goToWeek(addDays(weekStart, 7))} aria-label="Next week">→</button>
-        <h2 aria-live="polite">{days[0].toLocaleDateString([], { day: "numeric", month: "short" })} – {days[6].toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })}</h2>
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <Button variant="outline" onClick={() => goToWeek(addDays(weekStart, -7))} aria-label="Previous week">←</Button>
+        <Button variant="outline" onClick={() => goToWeek(startOfWeek(new Date()))}>Today</Button>
+        <Button variant="outline" onClick={() => goToWeek(addDays(weekStart, 7))} aria-label="Next week">→</Button>
+        <h2 className="mx-3 text-2xl leading-[1.1] font-bold tracking-tight" aria-live="polite">{days[0].toLocaleDateString([], { day: "numeric", month: "short" })} – {days[6].toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })}</h2>
         {/* always rendered, with fixed width, so showing it never shifts the toolbar */}
-        <span className="note toolbar-status" role="status">{(shiftsQ.isFetching || rowsQ.isFetching) ? "Loading…" : ""}</span>
-        <div className="segmented" role="group" aria-label="Order the rows">
+        <span className="min-w-[5.5em] flex-1 text-sm text-muted-foreground" role="status">{(shiftsQ.isFetching || rowsQ.isFetching) ? "Loading…" : ""}</span>
+        <div className="ml-2 inline-flex" role="group" aria-label="Order the rows">
           {ORDERS.map(({ value, label, Icon }) => (
-            <IconButton key={value} tooltip={label} aria-label={label} aria-pressed={order === value} onClick={() => setOrder(value)}><Icon aria-hidden="true" /></IconButton>
+            <IconButton key={value} className="-ml-px rounded-none first:ml-0 first:rounded-l-md last:rounded-r-md aria-pressed:bg-ink aria-pressed:text-sheet" tooltip={label} aria-label={label} aria-pressed={order === value} onClick={() => setOrder(value)}><Icon aria-hidden="true" /></IconButton>
           ))}
         </div>
         <ExportMenu busy={exportWeek.isPending} onExport={(kind) => exportWeek.mutate(kind)} />
         {isManager && (
-          <div className="actions toolbar-row">
+          <div className="flex basis-full flex-wrap items-center justify-end gap-2">
             {drafts > 0
-              ? <button className="primary" disabled={weekBusy} onClick={() => publish.mutate(true)}>{publish.isPending ? "Publishing…" : `Publish ${drafts} draft shift${drafts === 1 ? "" : "s"}`}</button>
+              ? <Button disabled={weekBusy} onClick={() => publish.mutate(true)}>{publish.isPending ? "Publishing…" : `Publish ${drafts} draft shift${drafts === 1 ? "" : "s"}`}</Button>
               : startingThisWeek > 0 && (
                 <ConfirmButton disabled={weekBusy} title="Unpublish this week?" confirmLabel="Unpublish" onConfirm={() => publish.mutate(false)}
                                description={`All ${startingThisWeek} shift(s) that start this week go back to draft. Employees will stop seeing them.`}>
                   {publish.isPending ? "Updating…" : "Unpublish week"}
                 </ConfirmButton>
               )}
-            <button disabled={weekBusy} onClick={() => { dismissCopyReport(); copy.mutate(); }}>{copy.isPending ? "Copying…" : "Copy previous week"}</button>
-            <ConfirmButton className="danger" disabled={weekBusy || startingThisWeek === 0} destructive title="Clear this week?" confirmLabel="Delete shifts"
+            <Button variant="outline" disabled={weekBusy} onClick={() => { dismissCopyReport(); copy.mutate(); }}>{copy.isPending ? "Copying…" : "Copy previous week"}</Button>
+            <ConfirmButton variant="danger" disabled={weekBusy || startingThisWeek === 0} destructive title="Clear this week?" confirmLabel="Delete shifts"
                            description={`All ${startingThisWeek} shift(s) that start this week will be deleted. This cannot be undone.`}
                            onConfirm={() => clear.mutate()}>
               {clear.isPending ? "Clearing…" : "Clear week"}
@@ -210,34 +219,34 @@ export default function Schedule() {
         )}
       </div>
       {loadError && (
-        <div className="card load-error" role="alert">
-          <p className="error">Couldn't load the schedule: {loadError.message}</p>
-          <button onClick={() => { void rowsQ.refetch(); void usersQ.refetch(); void shiftsQ.refetch(); }}>Try again</button>
-        </div>
+        <Card className="mb-3 grid gap-2.5" role="alert">
+          <ErrorText>Couldn't load the schedule: {loadError.message}</ErrorText>
+          <Button variant="outline" onClick={() => { void rowsQ.refetch(); void usersQ.refetch(); void shiftsQ.refetch(); }}>Try again</Button>
+        </Card>
       )}
-      <div className="grid-wrap" aria-busy={shiftsQ.isFetching} style={shiftsQ.isPlaceholderData ? { opacity: 0.55 } : undefined}>
-        <table className="week">
+      <div className={cn("overflow-x-auto", shiftsQ.isPlaceholderData && "opacity-55")} aria-busy={shiftsQ.isFetching}>
+        <table className="w-full min-w-[960px] table-fixed border-collapse border border-ink phone:block phone:min-w-0 phone:border-0">
           <caption className="sr-only">Weekly schedule, {days[0].toLocaleDateString()} to {days[6].toLocaleDateString()}</caption>
-          <thead>
+          <thead className="phone:absolute phone:-left-[9999px]">
             <tr>
-              <th scope="col">Employee</th>
+              <th scope="col" className={HEAD}>Employee</th>
               {days.map((d) => (
-                <th scope="col" key={+d} className={sameDay(d, new Date()) ? "today" : ""}>
+                <th scope="col" key={+d} className={cn(HEAD, sameDay(d, new Date()) && "bg-ink text-sheet")}>
                   {d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })}
                 </th>
               ))}
-              <th scope="col">Hours</th>
+              <th scope="col" className={HEAD}>Hours</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="phone:block">
             {rows.map((u) => (
-              <tr key={u.id}>
-                <th scope="row" className="rowhead">{u.name}</th>
+              <tr key={u.id} className="phone:mb-3.5 phone:block phone:border phone:border-ink phone:bg-sheet">
+                <th scope="row" className="w-[150px] border-b p-2 text-left font-bold phone:block phone:w-auto phone:border-0 phone:bg-ink phone:px-3 phone:text-sheet">{u.name}</th>
                 {days.map((d, di) => {
                   const cell = segmentKey(u.id, di);
                   return (
                   <td key={+d} data-label={d.toLocaleDateString([], { weekday: "long" })}
-                      className={(isManager ? "clickable" : "") + (dropCell === cell ? " drop-target" : "")}
+                      className={cn(CELL, isManager && "cursor-pointer hover:bg-cell-hover", dropCell === cell && "bg-shift outline-2 -outline-offset-4 outline-shift-edge outline-dashed")}
                       onClick={() => isManager && setDialog({ employeeId: u.id, date: d })}
                       onDragEnter={(e) => dragOver(e, u, cell)}
                       onDragOver={(e) => dragOver(e, u, cell)}
@@ -249,7 +258,10 @@ export default function Schedule() {
                       const label = `${u.name}, ${longDay(d)}, ${hm(s.start)} to ${hm(s.end)}${s.position ? `, ${s.position}` : ""}`;
                       const open = () => openShift(u, seg);
                       return (
-                        <div key={`${s.id}-${di}`} className={"shift" + (warnings.length ? " flagged" : "") + (isManager && !s.published ? " draft" : "")} title={[s.position, ...warnings].filter(Boolean).join("\n")}
+                        <ShiftBlock key={`${s.id}-${di}`} flagged={warnings.length > 0} draft={isManager && !s.published}
+                             at={dayFrac(seg.start, d) * 100} width={Math.max(2, dayFrac(seg.end, seg.start) * 100)}
+                             className={cn(isManager && "cursor-pointer", isManager && !weekBusy && "cursor-grab")}
+                             title={[s.position, ...warnings].filter(Boolean).join("\n")}
                              {...(isManager ? { role: "button", tabIndex: 0, "aria-label": `Edit shift: ${label}${s.published ? "" : ", draft, not visible to employees"}`, onKeyDown: onActivate(open) } : {})}
                              draggable={isManager && !weekBusy}
                              onDragStart={(e) => {
@@ -260,23 +272,22 @@ export default function Schedule() {
                              onDragEnd={() => { dragged.current = null; setDropCell(null); }}
                              onClick={(e) => { e.stopPropagation(); if (isManager) open(); }}>
                           {hm(s.start)}–{hm(s.end)}
-                          {(seg.fromPrev || seg.toNext) && <small>{seg.fromPrev ? "from previous day" : "continues next day"}</small>}
-                          {s.position && <small>{s.position}</small>}
-                          {isManager && !s.published && <small className="draft-tag">Draft</small>}
+                          {(seg.fromPrev || seg.toNext) && <small className={SUB}>{seg.fromPrev ? "from previous day" : "continues next day"}</small>}
+                          {s.position && <small className={SUB}>{s.position}</small>}
+                          {isManager && !s.published && <small className="block text-[10px] font-bold tracking-[0.06em] text-ink uppercase">Draft</small>}
                           {warnings.length > 0 && <span className="sr-only">Warnings: {warnings.join(". ")}</span>}
-                          <span className="track" aria-hidden="true"><i style={{ left: `${dayFrac(seg.start, d) * 100}%`, width: `${Math.max(2, dayFrac(seg.end, seg.start) * 100)}%` }} /></span>
-                        </div>
+                        </ShiftBlock>
                       );
                     })}
-                    {isManager && <button type="button" className="cell-add" aria-label={`Add shift for ${u.name} on ${longDay(d)}`}
+                    {isManager && <button type="button" className="sr-only focus-visible:not-sr-only focus-visible:absolute focus-visible:right-1 focus-visible:bottom-1 focus-visible:border focus-visible:border-ink focus-visible:bg-sheet focus-visible:px-2" aria-label={`Add shift for ${u.name} on ${longDay(d)}`}
                                           onClick={(e) => { e.stopPropagation(); setDialog({ employeeId: u.id, date: d }); }}>+</button>}
                   </td>
                   );
                 })}
-                <td className="hours" data-label="Hours">{(hours.get(u.id) ?? 0).toFixed(1)}</td>
+                <td className="w-16 border-b border-l p-2 align-top text-muted-foreground phone:block phone:w-auto phone:border-0 phone:px-3 phone:before:content-['Total_'] phone:after:content-['_h']" data-label="Hours">{(hours.get(u.id) ?? 0).toFixed(1)}</td>
               </tr>
             ))}
-            {rows.length === 0 && !loadError && !rowsQ.isPending && <tr><td colSpan={9} className="center empty-row">No employees yet. A manager can add people under Employees.</td></tr>}
+            {rows.length === 0 && !loadError && !rowsQ.isPending && <tr className="phone:block"><td colSpan={9} className="border-b p-2 text-center text-muted-foreground phone:block">No employees yet. A manager can add people under Employees.</td></tr>}
           </tbody>
         </table>
       </div>

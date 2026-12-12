@@ -1,5 +1,9 @@
+import { cn } from "cn";
 import { Link, Navigate } from "react-router-dom";
 import { useAuth } from "../auth";
+import ShiftBlock from "../components/ShiftBlock";
+import { Button } from "../components/ui/button";
+import { Title } from "../components/ui/typography";
 
 // A static sample week: who works when, drawn the way the real schedule draws it.
 const SAMPLE: { name: string; shifts: ({ t: string; at: number; len: number; flag?: boolean } | null)[] }[] = [
@@ -14,34 +18,35 @@ export default function Landing() {
   const { user } = useAuth();
   if (user) return <Navigate to="/" replace />;
   let i = 0;
+  const cell = "border-l p-1.5 first:border-l-0 first:font-bold";
+  const row = "grid grid-cols-[64px_repeat(5,1fr)]";
   return (
-    <section className="landing">
+    <section className="my-14 grid grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] items-center gap-14 phone:mt-6 phone:grid-cols-1 phone:gap-8">
       <div>
-        <h1>Plan the week. Everyone sees their shifts.</h1>
-        <p>Managers build the rota on one grid. Double-booked shifts are blocked, and long days or weeks are flagged. Employees open the app and see only their own hours.</p>
-        <div className="actions">
-          <Link to="/login" className="btn primary">Sign in</Link>
-          <Link to="/signup" className="btn">Create an account</Link>
+        <Title className="text-[clamp(36px,5.2vw,60px)]/[1.1]">Plan the week. Everyone sees their shifts.</Title>
+        <p className="mt-[18px] mb-7 text-[19px] text-muted-foreground">Managers build the rota on one grid. Double-booked shifts are blocked, and long days or weeks are flagged. Employees open the app and see only their own hours.</p>
+        <div className="flex items-center gap-2">
+          <Button asChild size="lg"><Link to="/login">Sign in</Link></Button>
+          <Button asChild size="lg" variant="outline"><Link to="/signup">Create an account</Link></Button>
         </div>
       </div>
-      <figure className="sample" aria-label="Sample week schedule">
-        <div className="row head"><span /> {DAYS.map((d) => <span key={d}>{d}</span>)}</div>
+      <figure className="border border-ink bg-background text-[13px]" aria-label="Sample week schedule">
+        <div className={cn(row, "border-b-2 border-ink font-medium")}><span className={cell} />{DAYS.map((d) => <span key={d} className={cell}>{d}</span>)}</div>
         {SAMPLE.map((p) => (
-          <div className="row" key={p.name}>
-            <span>{p.name}</span>
+          <div className={cn(row, "min-h-12 border-b last:border-b-0")} key={p.name}>
+            <span className={cell}>{p.name}</span>
             {p.shifts.map((s, k) => (
-              <span key={k}>
+              <span key={k} className={cell}>
                 {s && (
-                  <div className={"shift" + (s.flag ? " flagged" : "")} style={{ ["--i" as string]: i++ }}>
+                  <ShiftBlock flagged={s.flag} at={(s.at / 24) * 100} width={(s.len / 24) * 100} className="mb-0" style={{ animationDelay: `${i++ * 70}ms` }}>
                     {s.t}
-                    <span className="track" aria-hidden="true"><i style={{ left: `${(s.at / 24) * 100}%`, width: `${(s.len / 24) * 100}%` }} /></span>
-                  </div>
+                  </ShiftBlock>
                 )}
               </span>
             ))}
           </div>
         ))}
-        <figcaption>An orange shift means that person is over the daily or weekly hour limit.</figcaption>
+        <figcaption className="border-t border-ink px-2.5 py-2 text-muted-foreground">An orange shift means that person is over the daily or weekly hour limit.</figcaption>
       </figure>
     </section>
   );

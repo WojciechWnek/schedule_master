@@ -1,6 +1,8 @@
+import { cn } from "cn";
 import { CalendarPlus, Download, FileSpreadsheet } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import IconButton from "./IconButton";
+import { MENU_ITEM, MENU_LIST } from "./ui/menu";
 
 export type ExportKind = "csv" | "ics";
 
@@ -12,11 +14,11 @@ export default function ExportMenu({ busy, onExport }: { busy: boolean; onExport
         <IconButton tooltip="Export this week" aria-label="Export this week" disabled={busy}><Download aria-hidden="true" /></IconButton>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content className="menu-list" align="start" sideOffset={4}>
-          <DropdownMenu.Item className="menu-item" onSelect={() => onExport("csv")}>
+        <DropdownMenu.Content className={cn(MENU_LIST, "z-30 min-w-[220px]")} align="start" sideOffset={4}>
+          <DropdownMenu.Item className={MENU_ITEM} onSelect={() => onExport("csv")}>
             <FileSpreadsheet aria-hidden="true" /> Download as CSV
           </DropdownMenu.Item>
-          <DropdownMenu.Item className="menu-item" onSelect={() => onExport("ics")}>
+          <DropdownMenu.Item className={MENU_ITEM} onSelect={() => onExport("ics")}>
             <CalendarPlus aria-hidden="true" /> Add to calendar (.ics)
           </DropdownMenu.Item>
         </DropdownMenu.Content>

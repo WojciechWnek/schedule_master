@@ -1,8 +1,14 @@
+import { cn } from "cn";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FormEvent, useState } from "react";
 import { toast } from "sonner";
 import { api, getToken, setToken } from "../api";
 import { useAuth } from "../auth";
+import { Button } from "../components/ui/button";
+import { card } from "../components/ui/card";
+import { Input } from "../components/ui/input";
+import { Label } from "../components/ui/label";
+import { ErrorText, Heading, Note, Title } from "../components/ui/typography";
 
 export default function Account() {
   const { user } = useAuth();
@@ -44,26 +50,26 @@ export default function Account() {
   };
 
   return (
-    <div className="account">
-      <h1>Account</h1>
+    <div className="mx-auto grid max-w-[440px] gap-5">
+      <Title>Account</Title>
 
-      <form className="card" onSubmit={submitName}>
-        <h2>Profile</h2>
-        <label>Name<input value={name} maxLength={120} onChange={(e) => setName(e.target.value)} autoComplete="name" required /></label>
-        <label>Email<input value={user?.email ?? ""} disabled /></label>
-        <p className="note">Your email is your sign-in and can only be changed by an administrator.</p>
-        {nameError && <p className="error" role="alert">{nameError}</p>}
-        <button className="primary" disabled={rename.isPending || name.trim() === user?.name}>{rename.isPending ? "Saving…" : "Save name"}</button>
+      <form className={cn(card, "grid gap-3")} onSubmit={submitName}>
+        <Heading className="m-0">Profile</Heading>
+        <Label>Name<Input value={name} maxLength={120} onChange={(e) => setName(e.target.value)} autoComplete="name" required /></Label>
+        <Label>Email<Input value={user?.email ?? ""} disabled /></Label>
+        <Note>Your email is your sign-in and can only be changed by an administrator.</Note>
+        {nameError && <ErrorText role="alert">{nameError}</ErrorText>}
+        <Button disabled={rename.isPending || name.trim() === user?.name}>{rename.isPending ? "Saving…" : "Save name"}</Button>
       </form>
 
-      <form className="card" onSubmit={submitPassword}>
-        <h2>Change password</h2>
-        <label>Current password<input type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} required /></label>
-        <label>New password (min 8 characters)<input type="password" autoComplete="new-password" minLength={8} value={next} onChange={(e) => setNext(e.target.value)} required /></label>
-        <label>Repeat new password<input type="password" autoComplete="new-password" minLength={8} value={again} onChange={(e) => setAgain(e.target.value)} required /></label>
-        <p className="note">You'll stay signed in here; every other device will be signed out.</p>
-        {pwError && <p className="error" role="alert">{pwError}</p>}
-        <button className="primary" disabled={changePassword.isPending}>{changePassword.isPending ? "Changing…" : "Change password"}</button>
+      <form className={cn(card, "grid gap-3")} onSubmit={submitPassword}>
+        <Heading className="m-0">Change password</Heading>
+        <Label>Current password<Input type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} required /></Label>
+        <Label>New password (min 8 characters)<Input type="password" autoComplete="new-password" minLength={8} value={next} onChange={(e) => setNext(e.target.value)} required /></Label>
+        <Label>Repeat new password<Input type="password" autoComplete="new-password" minLength={8} value={again} onChange={(e) => setAgain(e.target.value)} required /></Label>
+        <Note>You'll stay signed in here; every other device will be signed out.</Note>
+        {pwError && <ErrorText role="alert">{pwError}</ErrorText>}
+        <Button disabled={changePassword.isPending}>{changePassword.isPending ? "Changing…" : "Change password"}</Button>
       </form>
     </div>
   );

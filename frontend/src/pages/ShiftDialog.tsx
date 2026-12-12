@@ -1,11 +1,15 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { FormEvent, useRef, useState } from "react";
+import { FormEvent, useState } from "react";
 import { api, ApiError, Shift, User } from "../api";
 import TimeInput from "../components/TimeInput";
 import { formatDateTime } from "../dates";
-import { useDialog } from "../useDialog";
 import { invalidateSchedule } from "../refresh";
 import Dropdown from "../components/Dropdown";
+import { Button } from "../components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../components/ui/dialog";
+import { Input } from "../components/ui/input";
+import { Label } from "../components/ui/label";
+import { ErrorText } from "../components/ui/typography";
 
 export interface DialogState { employeeId: number; date: Date; shift?: Shift }
 
@@ -28,9 +32,8 @@ export default function ShiftDialog({ state, users, onClose }: { state: DialogSt
   const [position, setPosition] = useState(shift?.position ?? "");
   const [error, setError] = useState("");
   const [warnings, setWarnings] = useState<string[]>([]);
-  const dialogRef = useRef<HTMLFormElement & HTMLDivElement>(null);
-  useDialog(dialogRef, onClose, warnings.length > 0);
-  const pressedBackdrop = useRef(false);
+  // The dialog has no trigger of its own, so remember what opened it and hand focus back there.
+  const [opener] = useState(() => document.activeElement as HTMLElement | null);
 
   const done = (s?: Shift) => {
     invalidateSchedule(qc);
@@ -57,41 +60,43 @@ export default function ShiftDialog({ state, users, onClose }: { state: DialogSt
 
   const submit = (e: FormEvent) => { e.preventDefault(); setError(""); save.mutate(); };
 
-  if (warnings.length) {
-    return (
-      <div className="backdrop"><div className="dialog" role="alertdialog" aria-modal="true" aria-labelledby="shift-dialog-title" ref={dialogRef}>
-        <h3 id="shift-dialog-title">Shift saved, with warnings</h3>
-        <ul>{warnings.map((w) => <li key={w} className="warn">{w}</li>)}</ul>
-        <div className="actions"><button className="primary" onClick={onClose}>Close</button></div>
-      </div></div>
-    );
-  }
-
   return (
-    // Close only for a click that also started on the backdrop: the click that dismisses an open Dropdown list did not.
-    <div className="backdrop" onPointerDown={(e) => { pressedBackdrop.current = e.target === e.currentTarget; }}
-         onClick={() => { if (pressedBackdrop.current) onClose(); pressedBackdrop.current = false; }}>
-      <form className="dialog" role="dialog" aria-modal="true" aria-labelledby="shift-dialog-title" ref={dialogRef} onClick={(e) => e.stopPropagation()} onSubmit={submit}>
-        <h3 id="shift-dialog-title">{shift ? "Edit shift" : "New shift"}</h3>
-        <label>Employee
-          <Dropdown value={String(employeeId)} onChange={(v) => setEmployeeId(+v)}
-                    options={users.map((u) => ({ value: String(u.id), label: u.is_active ? u.name : `${u.name} (inactive)` }))} />
-        </label>
-        <div className="when">
-          <label>Start date<input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required /></label>
-          <label>Start time<TimeInput value={startTime} onChange={setStartTime} /></label>
-          <label>End date<input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} required /></label>
-          <label>End time<TimeInput value={endTime} onChange={setEndTime} /></label>
-        </div>
-        <label>Position or note<input value={position} maxLength={120} onChange={(e) => setPosition(e.target.value)} /></label>
-        {error && <p className="error" role="alert">{error}</p>}
-        <div className="actions">
-          {shift && <button type="button" className="danger" disabled={busy} onClick={() => remove.mutate()}>{remove.isPending ? "Deleting…" : "Delete"}</button>}
-          <span className="spacer" />
-          <button type="button" onClick={onClose}>Cancel</button>
-          <button className="primary" disabled={busy}>{save.isPending ? "Saving…" : "Save"}</button>
-        </div>
-      </form>
-    </div>
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent showCloseButton={false} aria-describedby={undefined} className="sm:max-w-[400px]"
+                     // the warnings have to be acknowledged, so a stray click outside doesn't dismiss them
+                     onInteractOutside={(e) => { if (warnings.length) e.preventDefault(); }}
+                     onCloseAutoFocus={(e) => { e.preventDefault(); opener?.focus(); }}>
+        <DialogHeader>
+          <DialogTitle>{warnings.length ? "Shift saved, with warnings" : shift ? "Edit shift" : "New shift"}</DialogTitle>
+        </DialogHeader>
+        {warnings.length ? (
+          <>
+            <ul className="list-disc pl-5">{warnings.map((w) => <li key={w} className="text-destructive">{w}</li>)}</ul>
+            <div><Button autoFocus onClick={onClose}>Close</Button></div>
+          </>
+        ) : (
+          <form className="grid gap-3.5" onSubmit={submit}>
+            <Label>Employee
+              <Dropdown value={String(employeeId)} onChange={(v) => setEmployeeId(+v)}
+                        options={users.map((u) => ({ value: String(u.id), label: u.is_active ? u.name : `${u.name} (inactive)` }))} />
+            </Label>
+            <div className="grid grid-cols-2 gap-3.5">
+              <Label>Start date<Input type="date" className="w-full min-w-0" value={startDate} onChange={(e) => setStartDate(e.target.value)} required /></Label>
+              <Label>Start time<TimeInput value={startTime} onChange={setStartTime} /></Label>
+              <Label>End date<Input type="date" className="w-full min-w-0" value={endDate} onChange={(e) => setEndDate(e.target.value)} required /></Label>
+              <Label>End time<TimeInput value={endTime} onChange={setEndTime} /></Label>
+            </div>
+            <Label>Position or note<Input value={position} maxLength={120} onChange={(e) => setPosition(e.target.value)} /></Label>
+            {error && <ErrorText role="alert">{error}</ErrorText>}
+            <div className="flex items-center gap-2">
+              {shift && <Button type="button" variant="danger" disabled={busy} onClick={() => remove.mutate()}>{remove.isPending ? "Deleting…" : "Delete"}</Button>}
+              <span className="flex-1" />
+              <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+              <Button disabled={busy}>{save.isPending ? "Saving…" : "Save"}</Button>
+            </div>
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

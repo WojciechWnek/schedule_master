@@ -3,6 +3,8 @@ import { Role } from "../api";
 import { Button } from "./ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "./ui/dialog";
 import Dropdown from "./Dropdown";
+import { Input } from "./ui/input";
+import { Label } from "./ui/label";
 
 export interface NewPerson { name: string; email: string; password: string; role: Role }
 const EMPTY: NewPerson = { name: "", email: "", password: "", role: "employee" };
@@ -26,20 +28,20 @@ export default function AddPersonDialog({ onSave }: {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogTrigger asChild><button type="button" className="primary">Add person</button></DialogTrigger>
+      <DialogTrigger asChild><Button type="button">Add person</Button></DialogTrigger>
       <DialogContent showCloseButton={false}>
         <DialogHeader>
-          <DialogTitle className="m-0">Add person</DialogTitle>
-          <DialogDescription className="m-0">They can sign in with this email and password, and change the password on their Account page.</DialogDescription>
+          <DialogTitle>Add person</DialogTitle>
+          <DialogDescription>They can sign in with this email and password, and change the password on their Account page.</DialogDescription>
         </DialogHeader>
-        <form className="defaults-form" onSubmit={submit}>
-          <label>Name<input autoComplete="off" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></label>
-          <label>Email<input type="email" autoComplete="off" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required /></label>
-          <label>Password (min 8 characters)<input type="password" autoComplete="new-password" minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required /></label>
-          <label>Role
+        <form className="grid gap-3.5" onSubmit={submit}>
+          <Label>Name<Input autoComplete="off" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></Label>
+          <Label>Email<Input type="email" autoComplete="off" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required /></Label>
+          <Label>Password (min 8 characters)<Input type="password" autoComplete="new-password" minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required /></Label>
+          <Label>Role
             <Dropdown value={form.role} onChange={(v) => setForm({ ...form, role: v as Role })}
                       options={[{ value: "employee", label: "Employee" }, { value: "manager", label: "Manager" }]} />
-          </label>
+          </Label>
           <DialogFooter>
             <DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose>
             <Button type="submit" disabled={saving}>{saving ? "Adding…" : "Add person"}</Button>

@@ -6,6 +6,9 @@ import ConfirmButton from "../components/ConfirmButton";
 import IconButton from "../components/IconButton";
 import ShiftTypeDialog from "../components/ShiftTypeDialog";
 import { shiftHours, useShiftTypes } from "../shiftTypes";
+import { Button } from "../components/ui/button";
+import { Table, Td, Th } from "../components/ui/table";
+import { ErrorText, Heading } from "../components/ui/typography";
 
 /** Manager-only list of the shifts that people can prefer and auto-schedule fills. */
 export default function ShiftTypes() {
@@ -26,34 +29,34 @@ export default function ShiftTypes() {
 
   return (
     <>
-      <h2>Shifts</h2>
-      {typesQ.isError && <p className="error" role="alert">Couldn't load shifts: {typesQ.error.message}</p>}
-      <div className="table-wrap"><table>
-        <thead><tr><th>Name</th><th>Hours</th><th /></tr></thead>
+      <Heading>Shifts</Heading>
+      {typesQ.isError && <ErrorText role="alert">Couldn't load shifts: {typesQ.error.message}</ErrorText>}
+      <Table>
+        <thead><tr><Th>Name</Th><Th>Hours</Th><Th /></tr></thead>
         <tbody>
           {types.map((t) => (
             <tr key={t.id}>
-              <td>{t.name}</td>
-              <td>{shiftHours(t)}</td>
-              <td>
-                <div className="actions">
+              <Td>{t.name}</Td>
+              <Td>{shiftHours(t)}</Td>
+              <Td>
+                <div className="flex items-center gap-2">
                   <ShiftTypeDialog title={`Edit ${t.name}`} shiftType={t} onSave={(input) => update.mutateAsync({ id: t.id, input })}>
                     <IconButton tooltip="Edit" aria-label={`Edit ${t.name}`}><Pencil aria-hidden="true" /></IconButton>
                   </ShiftTypeDialog>
-                  <ConfirmButton tooltip="Delete" className="danger" aria-label={`Delete ${t.name}`} destructive title={`Delete ${t.name}?`} confirmLabel="Delete"
+                  <ConfirmButton tooltip="Delete" variant="danger" aria-label={`Delete ${t.name}`} destructive title={`Delete ${t.name}?`} confirmLabel="Delete"
                                  description="Anyone who prefers it will have no shift preference. Shifts already on the calendar stay." onConfirm={() => remove.mutate(t)}>
                     <Trash2 aria-hidden="true" />
                   </ConfirmButton>
                 </div>
-              </td>
+              </Td>
             </tr>
           ))}
-          {typesQ.isSuccess && types.length === 0 && <tr><td colSpan={3}>No shifts yet. Auto-schedule needs at least one.</td></tr>}
+          {typesQ.isSuccess && types.length === 0 && <tr><Td colSpan={3}>No shifts yet. Auto-schedule needs at least one.</Td></tr>}
         </tbody>
-      </table></div>
-      <div style={{ marginTop: 12 }}>
+      </Table>
+      <div className="mt-3">
         <ShiftTypeDialog title="Add shift" onSave={(input) => create.mutateAsync(input)}>
-          <button type="button" className="primary">Add shift</button>
+          <Button type="button">Add shift</Button>
         </ShiftTypeDialog>
       </div>
     </>

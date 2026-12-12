@@ -1,12 +1,14 @@
+import { Card } from "../components/ui/card";
+import { Title } from "../components/ui/typography";
 import Locations from "./Locations";
 import ShiftTypes from "./ShiftTypes";
 
 export default function Settings() {
   return (
-    <div className="card">
-      <h1>Settings</h1>
+    <Card>
+      <Title>Settings</Title>
       <ShiftTypes />
       <Locations />
-    </div>
+    </Card>
   );
 }
