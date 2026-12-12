@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Defaults, User } from "./api";
-import { NO_FILTERS, activeFilterCount, effectivePrefs, parseFilters, parsePage, searchQuery, toQuery } from "./employees";
+import { NO_FILTERS, activeFilterCount, effectivePrefs, parseFilters, parseLimit, parsePage, toQuery } from "./employees";
 
 const user = (id: number, name: string, over: Partial<User> = {}): User =>
   ({ id, name, email: `${name.toLowerCase()}@example.com`, role: "employee", is_active: true, preferred_shift: null, preferred_days: null, preferred_location_id: null, ...over });
@@ -23,10 +23,10 @@ describe("activeFilterCount", () => {
 describe("URL state", () => {
   const url = (s: string) => new URLSearchParams(s);
   it("writes only non-default values, with day names and literal commas", () => {
-    expect(toQuery(NO_FILTERS)).toBe("");
-    expect(toQuery({ search: "ann lee", shift: 2, days: [0, 2, 4] }, 3)).toBe("q=ann%20lee&shift=2&days=mon,wed,fri&page=3");
-    expect(toQuery({ ...NO_FILTERS, shift: "none" })).toBe("shift=none");
-    expect(toQuery({ ...NO_FILTERS, days: [5, 6] })).toBe("days=sat,sun");
+    expect(toQuery(NO_FILTERS)).toBe("page=1&limit=10");
+    expect(toQuery({ search: "ann lee", shift: 2, days: [0, 2, 4] }, 3)).toBe("q=ann%20lee&shift=2&days=mon,wed,fri&page=3&limit=10");
+    expect(toQuery({ ...NO_FILTERS, shift: "none" })).toBe("shift=none&page=1&limit=10");
+    expect(toQuery({ ...NO_FILTERS, days: [5, 6] })).toBe("days=sat,sun&page=1&limit=10");
   });
   it("round-trips filters and page", () => {
     const f = { search: "o'neil & co+", shift: 1, days: [1, 6] };
@@ -43,9 +43,14 @@ describe("URL state", () => {
   });
 });
 
-describe("searchQuery", () => {
-  it("is the URL form plus the page size", () => {
-    expect(searchQuery(NO_FILTERS, 1)).toBe("page_size=10");
-    expect(searchQuery({ search: "ann", shift: "none", days: [0, 6] }, 2)).toBe("q=ann&shift=none&days=mon,sun&page=2&page_size=10");
+describe("limit", () => {
+  const url = (s: string) => new URLSearchParams(s);
+  it("is 10, 30 or all, defaulting to 10", () => {
+    expect(parseLimit(url("limit=30"))).toBe(30);
+    expect(parseLimit(url("limit=all"))).toBe("all");
+    for (const bad of ["", "limit=25", "limit=ALL", "limit=abc"]) expect(parseLimit(url(bad))).toBe(10);
+  });
+  it("is written into the query next to the page", () => {
+    expect(toQuery({ search: "ann", shift: "none", days: [0, 6] }, 2, "all")).toBe("q=ann&shift=none&days=mon,sun&page=2&limit=all");
   });
 });

@@ -2,7 +2,10 @@
 // Filtering and paging themselves happen on the server.
 import type { Defaults, User } from "./api";
 
-export const PAGE_SIZE = 10;
+/** Rows per page offered on the paged lists (Employees, Schedule); "all" shows everyone on one page. */
+export const LIMITS = [10, 30, "all"] as const;
+export type Limit = (typeof LIMITS)[number];
+export const DEFAULT_LIMIT: Limit = 10;
 
 /** What auto-schedule would use for a person: their own preference, otherwise the manager's default. */
 export function effectivePrefs(u: User, d?: Defaults) {
@@ -23,8 +26,8 @@ export interface EmployeeFilters {
 export const NO_FILTERS: EmployeeFilters = { search: "", shift: "all", days: [] };
 
 // The list state lives in the URL so a filtered view can be bookmarked, shared or reloaded:
-// ?q=ann&shift=2|none&days=mon,wed,fri&page=2 (only non-default values are written, commas stay literal; anything
-// unparseable is ignored). The server takes the same names.
+// ?q=ann&shift=2|none&days=mon,wed,fri&page=2&limit=30 (page and limit are always written, filters only when set, commas
+// stay literal; anything unparseable is ignored). The server takes the same names.
 export const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]; // position = weekday number, Monday=0
 const toInt = (v: string) => (/^\d+$/.test(v) ? Number(v) : null);
 
@@ -37,18 +40,17 @@ export function parseFilters(p: URLSearchParams): EmployeeFilters {
 
 export const parsePage = (p: URLSearchParams): number => Math.max(1, toInt(p.get("page") ?? "") ?? 1);
 
-/** The query string (no leading "?") for these filters. Built by hand because URLSearchParams would escape the commas in days. */
-export function toQuery(f: EmployeeFilters, page = 1): string {
+export const parseLimit = (p: URLSearchParams): Limit => LIMITS.find((l) => String(l) === p.get("limit")) ?? DEFAULT_LIMIT;
+
+/** The query string (no leading "?") for these filters, used for both the page URL and GET /users/search. Built by hand because URLSearchParams would escape the commas in days. */
+export function toQuery(f: EmployeeFilters, page = 1, limit: Limit = DEFAULT_LIMIT): string {
   const parts: string[] = [];
   if (f.search) parts.push(`q=${encodeURIComponent(f.search)}`);
   if (f.shift !== "all") parts.push(`shift=${f.shift}`);
   if (f.days.length) parts.push(`days=${f.days.map((d) => DAY_KEYS[d]).join(",")}`);
-  if (page > 1) parts.push(`page=${page}`);
+  parts.push(`page=${page}`, `limit=${limit}`);
   return parts.join("&");
 }
 
 /** How many of the dropdown filters (shift, days) are set; the search box is shown on its own. */
 export const activeFilterCount = (f: EmployeeFilters) => Number(f.shift !== "all") + Number(f.days.length > 0);
-
-/** The GET /users/search query for these filters: the same names as the page URL, plus the page size. */
-export const searchQuery = (f: EmployeeFilters, page: number): string => [toQuery(f, page), `page_size=${PAGE_SIZE}`].filter(Boolean).join("&");

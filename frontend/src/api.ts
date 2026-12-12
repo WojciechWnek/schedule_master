@@ -1,5 +1,5 @@
 import { toOffsetISO } from "./dates";
-import { PAGE_SIZE } from "./employees";
+import type { Limit } from "./employees";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
@@ -95,8 +95,8 @@ export const api = {
     request<{ access_token: string }>("/auth/change-password", { method: "POST", body: JSON.stringify({ current_password, new_password }) }),
   users: () => request<User[]>("/users"),
   /** One page of the schedule's rows for the week from..to, ordered and paged by the server (GET /users/schedule). */
-  scheduleRows: (order: RowOrder, from: Date, to: Date, page: number) =>
-    request<SchedulePage>(`/users/schedule?order=${order}&from=${encodeURIComponent(toOffsetISO(from))}&to=${encodeURIComponent(toOffsetISO(to))}&page=${page}&page_size=${PAGE_SIZE}`),
+  scheduleRows: (order: RowOrder, from: Date, to: Date, page: number, limit: Limit) =>
+    request<SchedulePage>(`/users/schedule?order=${order}&from=${encodeURIComponent(toOffsetISO(from))}&to=${encodeURIComponent(toOffsetISO(to))}&page=${page}&limit=${limit}`),
   createUser: (u: { email: string; name: string; password: string; role: Role }) =>
     request<User>("/users", { method: "POST", body: JSON.stringify(u) }),
   updateUser: (id: number, u: Partial<{ name: string; password: string; role: Role; is_active: boolean }>) =>

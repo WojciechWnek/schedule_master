@@ -16,6 +16,18 @@ from ..security import hash_password
 router = APIRouter(prefix="/users", tags=["users"])
 
 
+# Page length of the two paged lists: a number up to 100, or "all" for everyone on one page.
+LIMIT_QUERY = Query("10", pattern=r"^(all|100|[1-9]\d?)$", description='Rows per page: 1-100, or "all"')
+
+
+def _paginate(total: int, page: int, limit: str) -> tuple[int, int, int, int]:
+    """(page, pages, page_size, offset) for a list of `total` rows; a page past the end is clamped to the last one."""
+    size = max(1, total) if limit == "all" else int(limit)
+    pages = max(1, math.ceil(total / size))
+    page = min(page, pages)
+    return page, pages, size, (page - 1) * size
+
+
 @router.get("", response_model=list[UserOut])
 def list_users(
     limit: int = Query(500, ge=1, le=500),
@@ -36,7 +48,7 @@ def schedule_rows(
     order: Literal["name", "days", "shifts", "hours"] = Query(
         "days", description='"days" (by first day worked), "name", "shifts" (most first) or "hours" (most first)'),
     page: int = Query(1, ge=1),
-    page_size: int = Query(10, ge=1, le=100),
+    limit: str = LIMIT_QUERY,
     db: Session = Depends(get_db),
     user: User = Depends(current_user),
 ):
@@ -52,14 +64,12 @@ def schedule_rows(
     if to - from_ > timedelta(days=settings.max_shift_query_days):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"from/to window may not exceed {settings.max_shift_query_days} days")
     if user.role != Role.manager:
-        return SchedulePage(items=[UserOut.model_validate(user)], total=1, page=1, pages=1, page_size=page_size)
+        return SchedulePage(items=[UserOut.model_validate(user)], total=1, page=1, pages=1, page_size=_paginate(1, 1, limit)[2])
 
     works = select(Shift.employee_id).where(Shift.start < to, Shift.end > from_)
     where = or_(User.is_active.is_(True), User.id.in_(works))
     total = db.scalar(select(func.count()).select_from(User).where(where)) or 0
-    pages = max(1, math.ceil(total / page_size))
-    page = min(page, pages)
-    offset = (page - 1) * page_size
+    page, pages, page_size, offset = _paginate(total, page, limit)
 
     if order == "name":
         users = db.scalars(select(User).where(where).order_by(User.name, User.id).limit(page_size).offset(offset)).all()
@@ -126,7 +136,7 @@ def search_users(
     shift: str | None = Query(None, description='A shift type id, or "none" for people with no shift'),
     days: str | None = Query(None, description="Weekday names (mon..sun), comma-separated; matches people whose days include all of them"),
     page: int = Query(1, ge=1),
-    page_size: int = Query(10, ge=1, le=100),
+    limit: str = LIMIT_QUERY,
     db: Session = Depends(get_db),
 ):
     """The manager's Employees list, filtered and paged here rather than in the browser.
@@ -156,9 +166,7 @@ def search_users(
         total = len(ids)
     else:
         total = db.scalar(select(func.count()).select_from(User).where(*where)) or 0
-    pages = max(1, math.ceil(total / page_size))
-    page = min(page, pages)
-    offset = (page - 1) * page_size
+    page, pages, page_size, offset = _paginate(total, page, limit)
 
     if wanted_days:
         window = ids[offset:offset + page_size]

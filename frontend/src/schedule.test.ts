@@ -95,11 +95,10 @@ describe("movedShift", () => {
 
 describe("schedule URL state", () => {
   const url = (s: string) => new URLSearchParams(s);
-  it("leaves out the default order and page 1", () => {
-    expect(scheduleQuery("days", 1)).toBe("");
-    expect(scheduleQuery("name", 1)).toBe("order=name");
-    expect(scheduleQuery("days", 3)).toBe("page=3");
-    expect(scheduleQuery("hours", 2)).toBe("order=hours&page=2");
+  it("leaves out the default order but always writes page and limit", () => {
+    expect(scheduleQuery("days", 1, 10)).toBe("page=1&limit=10");
+    expect(scheduleQuery("name", 1, 30)).toBe("order=name&page=1&limit=30");
+    expect(scheduleQuery("hours", 2, "all")).toBe("order=hours&page=2&limit=all");
   });
   it("reads the order, falling back to the default for anything unknown", () => {
     expect(parseOrder(url("order=shifts"))).toBe("shifts");
@@ -109,6 +108,6 @@ describe("schedule URL state", () => {
     expect(parseOrder(url("order="))).toBe("days");
   });
   it("round-trips", () => {
-    for (const order of ["days", "name", "shifts", "hours"] as const) expect(parseOrder(url(scheduleQuery(order, 2)))).toBe(order);
+    for (const order of ["days", "name", "shifts", "hours"] as const) expect(parseOrder(url(scheduleQuery(order, 2, 10)))).toBe(order);
   });
 });

@@ -14,14 +14,14 @@ import Pager from "../components/Pager";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip";
 import { DAY_NAMES } from "./Preferences";
 import { shiftHours, useShiftTypes } from "../shiftTypes";
-import { EmployeeFilters, activeFilterCount, effectivePrefs, parseFilters, parsePage, searchQuery, toQuery } from "../employees";
+import { EmployeeFilters, Limit, activeFilterCount, effectivePrefs, parseFilters, parseLimit, parsePage, toQuery } from "../employees";
 
 export default function Employees() {
   const qc = useQueryClient();
   const { user: me } = useAuth();
   const { data: locations = [] } = useQuery({ queryKey: ["locations"], queryFn: api.locations });
   const shiftTypes = useShiftTypes().data ?? [];
-  // Filters and page live in the URL (?q=&shift=&days=&page=) and the server does the filtering and paging
+  // Filters and page live in the URL (?q=&shift=&days=&page=&limit=) and the server does the filtering and paging
   // (GET /users/search). Filter changes replace the history entry so typing doesn't fill the back button; changing page pushes one.
   // setSearchParams would re-escape the commas in days, so navigate with the query string as built.
   const [params] = useSearchParams();
@@ -29,11 +29,17 @@ export default function Employees() {
   const go = (query: string, replace: boolean) => navigate({ search: query }, { replace });
   const filters = parseFilters(params);
   const requestedPage = parsePage(params);
-  const change = (f: Partial<EmployeeFilters>) => go(toQuery({ ...parseFilters(params), ...f }), true);
-  const setPage = (n: number) => go(toQuery(filters, n), false);
+  const limit = parseLimit(params);
+  const change = (f: Partial<EmployeeFilters>) => go(toQuery({ ...parseFilters(params), ...f }, 1, limit), true);
+  const setPage = (n: number) => go(toQuery(filters, n, limit), false);
+  const setLimit = (l: Limit) => go(toQuery(filters, 1, l), true);
+  // A bare or partial URL is completed, so page and limit are always visible in it.
+  useEffect(() => {
+    if (params.get("page") !== String(requestedPage) || params.get("limit") !== String(limit)) go(toQuery(filters, requestedPage, limit), true);
+  }, [params]); // eslint-disable-line react-hooks/exhaustive-deps
   const usersQ = useQuery({
-    queryKey: ["users", "directory", filters, requestedPage],
-    queryFn: () => api.searchUsers(searchQuery(filters, requestedPage)),
+    queryKey: ["users", "directory", filters, requestedPage, limit],
+    queryFn: () => api.searchUsers(toQuery(filters, requestedPage, limit)),
     placeholderData: keepPreviousData, // keep the old rows on screen while the next page or filter loads
   });
   const rows = usersQ.data?.items ?? [];
@@ -47,7 +53,10 @@ export default function Employees() {
   useEffect(() => setText(filters.search), [filters.search]); // back/forward, reset or a pasted URL
   useEffect(() => {
     if (text === filters.search) return;
-    const t = setTimeout(() => go(toQuery({ ...parseFilters(new URLSearchParams(window.location.search)), search: text }), true), 250);
+    const t = setTimeout(() => {
+      const now = new URLSearchParams(window.location.search);
+      go(toQuery({ ...parseFilters(now), search: text }, 1, parseLimit(now)), true);
+    }, 250);
     return () => clearTimeout(t);
   }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
   const locationName = (id: number | null) => locations.find((l) => l.id === id)?.name ?? "—";
@@ -145,7 +154,7 @@ export default function Employees() {
         </tbody>
       </table></div>
       {usersQ.isSuccess && total === 0 && <p className="note" role="status">{narrowed ? "No employees match these filters." : "No employees yet."}</p>}
-      <Pager label="Employees pages" page={page} pages={pages} onPage={setPage}
+      <Pager label="Employees pages" page={page} pages={pages} limit={limit} onPage={setPage} onLimit={setLimit}
              summary={narrowed ? `${total} ${total === 1 ? "person matches" : "people match"}` : `${total} people`} />
     </div>
   );

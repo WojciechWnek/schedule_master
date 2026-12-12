@@ -503,15 +503,15 @@ def test_user_search_combines_filters_and_total_counts_all_pages(client, manager
 
 def test_user_search_pagination(client, manager):
     _people(client, manager)  # 6 people in total
-    first = search(client, manager, page_size=4).json()
-    second = search(client, manager, page_size=4, page=2).json()
+    first = search(client, manager, limit=4).json()
+    second = search(client, manager, limit=4, page=2).json()
     assert (first["total"], first["pages"], len(first["items"]), len(second["items"])) == (6, 2, 4, 2)
     assert not {u["id"] for u in first["items"]} & {u["id"] for u in second["items"]}
     # a page past the end is clamped to the last one, and filtering by days pages the same way
-    assert search(client, manager, page_size=4, page=99).json()["page"] == 2
-    paged = search(client, manager, days="wed,thu", page_size=1, page=2).json()
+    assert search(client, manager, limit=4, page=99).json()["page"] == 2
+    paged = search(client, manager, days="wed,thu", limit=1, page=2).json()
     assert (paged["total"], paged["pages"], paged["page"], len(paged["items"])) == (2, 2, 2, 1)
-    for bad in ({"page": 0}, {"page_size": 0}, {"page_size": 101}):
+    for bad in ({"page": 0}, {"limit": 0}, {"limit": 101}, {"limit": "most"}):
         assert search(client, manager, **bad).status_code == 422
 
 
@@ -534,7 +534,7 @@ def _page(client, headers, **params):
 
 
 def _names(client, headers, **params):
-    return [u["name"] for u in _page(client, headers, page_size=100, **params)["items"]]
+    return [u["name"] for u in _page(client, headers, limit="all", **params)["items"]]
 
 
 def _post_shift(client, manager, emp, day, start, end):
@@ -598,24 +598,35 @@ def test_schedule_rows_hours_count_only_time_inside_the_window(client, manager):
 def test_schedule_rows_are_paged(client, manager):
     for name in ("Amy", "Bea", "Cal", "Dee", "Eli", "Fay", "Gus"):
         _add_user(client, manager, name)  # 10 people in all
-    first = _page(client, manager, order="name", page_size=4)
-    last = _page(client, manager, order="name", page_size=4, page=3)
+    first = _page(client, manager, order="name", limit=4)
+    last = _page(client, manager, order="name", limit=4, page=3)
     assert (first["total"], first["pages"], first["page"], first["page_size"]) == (10, 3, 1, 4)
     assert [u["name"] for u in first["items"]] == ["Amy", "Bea", "Boss", "Cal"]
     assert [u["name"] for u in last["items"]] == ["Fay", "Gus"]
-    assert _page(client, manager, order="name", page_size=4, page=99)["page"] == 3  # clamped to the last page
+    assert _page(client, manager, order="name", limit=4, page=99)["page"] == 3  # clamped to the last page
     # every order pages the same people exactly once
     for order in ("days", "name", "shifts", "hours"):
-        seen = [u["name"] for p in (1, 2, 3) for u in _page(client, manager, order=order, page_size=4, page=p)["items"]]
+        seen = [u["name"] for p in (1, 2, 3) for u in _page(client, manager, order=order, limit=4, page=p)["items"]]
         assert len(seen) == 10 and len(set(seen)) == 10, order
 
 
 def test_schedule_rows_validation_and_employees(client, manager, employee):
     for params in ({}, {"from": ORDER_WINDOW["from"]}, {**ORDER_WINDOW, "order": "bogus"}, {**ORDER_WINDOW, "page": 0},
-                   {**ORDER_WINDOW, "page_size": 0}, {**ORDER_WINDOW, "page_size": 101},
+                   {**ORDER_WINDOW, "limit": 0}, {**ORDER_WINDOW, "limit": 101}, {**ORDER_WINDOW, "limit": "most"},
                    {"from": "2030-01-07T00:00:00", "to": "2030-01-14T00:00:00"},  # no offset
                    {"from": "2030-01-01T00:00:00+00:00", "to": "2030-03-01T00:00:00+00:00"}):  # too wide
         assert client.get("/users/schedule", params=params, headers=manager).status_code == 422, params
     assert client.get("/users/schedule", params=ORDER_WINDOW).status_code == 401
     only_me = _page(client, employee)
     assert [u["name"] for u in only_me["items"]] == ["Emp"] and only_me["total"] == 1  # employees only ever see themselves
+
+
+def test_lists_can_be_limited_to_30_or_all(client, manager):
+    for i in range(32):
+        _add_user(client, manager, f"P{i:02d}")  # 35 people with Boss, Emp and Emp2
+    for get in (lambda **p: _page(client, manager, **p), lambda **p: search(client, manager, **p).json()):
+        assert len(get()["items"]) == 10  # the default
+        second = get(limit=30, page=2)
+        assert (len(second["items"]), second["pages"], second["page_size"]) == (5, 2, 30)
+        every = get(limit="all", page=3)
+        assert (len(every["items"]), every["total"], every["page"], every["pages"]) == (35, 35, 1, 1)
