@@ -8,6 +8,7 @@ import { shiftHours } from "../shiftTypes";
 import IconButton from "./IconButton";
 import { Button } from "./ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "./ui/dialog";
+import Dropdown from "./Dropdown";
 
 interface Props { user: User; defaults: Defaults | undefined; locations: Location[]; shiftTypes: ShiftType[] }
 
@@ -71,10 +72,8 @@ export default function EditDefaultsDialog({ user, defaults, locations, shiftTyp
             <p className={daysOk ? "note" : "error"} aria-live="polite">{days.length} of {DAYS_REQUIRED} selected</p>
           </fieldset>
           <label>Location
-            <select value={locationId ?? ""} onChange={(e) => setLocationId(e.target.value ? Number(e.target.value) : null)}>
-              <option value="">Not set</option>
-              {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-            </select>
+            <Dropdown value={String(locationId ?? "")} onChange={(v) => setLocationId(v ? Number(v) : null)}
+                      options={[{ value: "", label: "Not set" }, ...locations.map((l) => ({ value: String(l.id), label: l.name }))]} />
           </label>
           <DialogFooter>
             <DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose>

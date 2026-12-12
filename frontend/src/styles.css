@@ -76,17 +76,21 @@ p { max-width: 62ch; }
 
 /* controls */
 label { display: grid; gap: 4px; font-size: 14px; color: var(--muted); }
-input, select, button { font: inherit; padding: 8px 12px; border: 1px solid var(--ink); border-radius: 2px; background: var(--sheet); color: var(--ink); }
+input, button { font: inherit; padding: 8px 12px; border: 1px solid var(--ink); border-radius: 2px; background: var(--sheet); color: var(--ink); }
 input[type=radio], input[type=checkbox] { accent-color: var(--ink); padding: 0; }
-/* The native arrow ignores padding and sits against the border, so draw our own with room around it. */
-select, .timepick-btn {
+/* Dropdown and time picker triggers: a chevron with room around it. */
+.dropdown, .timepick-btn {
   appearance: none;
   padding-right: 38px;
   background: var(--sheet) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2316212b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center / 16px;
   cursor: pointer;
   text-overflow: ellipsis;
 }
-select:disabled, .timepick-btn:disabled { opacity: .5; cursor: default; }
+.dropdown { text-align: left; white-space: nowrap; overflow: hidden; }
+.dropdown-list { z-index: 60; min-width: var(--radix-select-trigger-width); max-height: min(240px, var(--radix-select-content-available-height)); overflow: hidden; padding: 4px 0; background: var(--sheet); border: 1px solid var(--ink); border-radius: 2px; box-shadow: 0 6px 18px rgb(0 0 0 / .14); }
+.dropdown-item { justify-content: space-between; gap: 16px; }
+.dropdown-check { display: inline-flex; }
+.dropdown:disabled, .timepick-btn:disabled { opacity: .5; cursor: default; }
 button { cursor: pointer; transition: transform .08s ease, background .12s ease; }
 button:hover { background: #e3e6e0; }
 button:active { transform: translateY(1px); }
@@ -117,7 +121,7 @@ a { color: var(--ink); }
 .menu-panel .day-filter { border: 0; margin: 0; padding: 0; display: flex; gap: 6px; flex-wrap: wrap; }
 .menu-panel legend { font-size: 14px; color: var(--muted); padding: 0; margin-bottom: 6px; }
 .menu-panel .chip { font-size: 14px; padding: 6px 10px; }
-.pager-limit { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; margin: 0 8px 0 0; }
+.pager-limit { display: flex; align-items: center; gap: 8px; margin: 0; }
 .toolbar-status { flex: 1; min-width: 5.5em; } /* takes all the free width, which pushes the icons to the right and keeps "Loading…" from shifting them */
 .toolbar-row { flex-basis: 100%; justify-content: flex-end; } /* the manager actions get their own row, also at the right */
 .table-wrap.loading { opacity: .55; transition: opacity .15s; }

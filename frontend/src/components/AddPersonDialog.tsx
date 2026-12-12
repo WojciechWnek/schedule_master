@@ -2,6 +2,7 @@ import { FormEvent, useState } from "react";
 import { Role } from "../api";
 import { Button } from "./ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "./ui/dialog";
+import Dropdown from "./Dropdown";
 
 export interface NewPerson { name: string; email: string; password: string; role: Role }
 const EMPTY: NewPerson = { name: "", email: "", password: "", role: "employee" };
@@ -36,9 +37,8 @@ export default function AddPersonDialog({ onSave }: {
           <label>Email<input type="email" autoComplete="off" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required /></label>
           <label>Password (min 8 characters)<input type="password" autoComplete="new-password" minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required /></label>
           <label>Role
-            <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}>
-              <option value="employee">Employee</option><option value="manager">Manager</option>
-            </select>
+            <Dropdown value={form.role} onChange={(v) => setForm({ ...form, role: v as Role })}
+                      options={[{ value: "employee", label: "Employee" }, { value: "manager", label: "Manager" }]} />
           </label>
           <DialogFooter>
             <DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose>

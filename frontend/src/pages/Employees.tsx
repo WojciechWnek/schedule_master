@@ -15,6 +15,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/toolti
 import { DAY_NAMES } from "./Preferences";
 import { shiftHours, useShiftTypes } from "../shiftTypes";
 import { EmployeeFilters, Limit, activeFilterCount, effectivePrefs, parseFilters, parseLimit, parsePage, toQuery } from "../employees";
+import Dropdown from "../components/Dropdown";
 
 export default function Employees() {
   const qc = useQueryClient();
@@ -98,11 +99,8 @@ export default function Employees() {
         <input type="search" aria-label="Search by name or email" placeholder="Search name or email" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} />
         <FiltersMenu count={activeFilterCount(filters)} onReset={() => change({ shift: "all", days: [] })}>
           <label>Preferred shift
-            <select value={String(filters.shift)} onChange={(e) => { const v = e.target.value; change({ shift: v === "all" || v === "none" ? v : +v }); }}>
-              <option value="all">All shifts</option>
-              {shiftTypes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-              <option value="none">No shift set</option>
-            </select>
+            <Dropdown value={String(filters.shift)} onChange={(v) => change({ shift: v === "all" || v === "none" ? v : +v })}
+                      options={[{ value: "all", label: "All shifts" }, ...shiftTypes.map((t) => ({ value: String(t.id), label: t.name })), { value: "none", label: "No shift set" }]} />
           </label>
           <fieldset className="chips day-filter"><legend>Preferred days (all of)</legend>
             {DAY_NAMES.map((name, d) => (
@@ -155,7 +153,7 @@ export default function Employees() {
       </table></div>
       {usersQ.isSuccess && total === 0 && <p className="note" role="status">{narrowed ? "No employees match these filters." : "No employees yet."}</p>}
       <Pager label="Employees pages" page={page} pages={pages} limit={limit} onPage={setPage} onLimit={setLimit}
-             summary={narrowed ? `${total} ${total === 1 ? "person matches" : "people match"}` : `${total} people`} />
+             summary={`${total} ${narrowed ? "matching " : ""}${total === 1 ? "person" : "people"}`} />
     </div>
   );
 }

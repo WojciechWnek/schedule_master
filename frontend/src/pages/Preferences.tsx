@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { shiftHours, useShiftTypes } from "../shiftTypes";
+import Dropdown from "../components/Dropdown";
 
 export const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 export const DAYS_REQUIRED = 5;
@@ -49,10 +50,8 @@ export default function Preferences() {
         </div>
         <p className="note" aria-live="polite">{days.length} of {DAYS_REQUIRED} selected</p>
         <h2>Preferred location (optional)</h2>
-        <select style={{ maxWidth: 320 }} value={locationId ?? ""} onChange={(e) => setLocationId(e.target.value ? Number(e.target.value) : null)}>
-          <option value="">No preference</option>
-          {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-        </select>
+        <Dropdown style={{ maxWidth: 320 }} aria-label="Preferred location" value={String(locationId ?? "")} onChange={(v) => setLocationId(v ? Number(v) : null)}
+                  options={[{ value: "", label: "No preference" }, ...locations.map((l) => ({ value: String(l.id), label: l.name }))]} />
         <div><button className="primary" disabled={shift === null || days.length !== DAYS_REQUIRED || save.isPending}>Save preferences</button></div>
       </form>
     </div>

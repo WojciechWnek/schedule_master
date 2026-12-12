@@ -10,17 +10,20 @@ export default function FiltersMenu({ count, onReset, children }: { count: numbe
   const button = useRef<HTMLButtonElement>(null);
   const panelId = useId();
 
+  // A Dropdown's list is portalled outside the panel but belongs to it.
+  const inDropdown = (t: EventTarget | null) => t instanceof Element && t.closest("[data-dropdown-list]") !== null;
+
   useEffect(() => {
     if (!open) return;
-    const outside = (e: MouseEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
+    const outside = (e: MouseEvent) => { if (!root.current?.contains(e.target as Node) && !inDropdown(e.target)) setOpen(false); };
     document.addEventListener("mousedown", outside);
     return () => document.removeEventListener("mousedown", outside);
   }, [open]);
 
   return (
     <div className="menu" ref={root}
-      onKeyDown={(e) => { if (e.key === "Escape" && open) { e.stopPropagation(); setOpen(false); button.current?.focus(); } }}
-      onBlur={(e) => { if (open && e.relatedTarget && !root.current?.contains(e.relatedTarget as Node)) setOpen(false); }}>
+      onKeyDown={(e) => { if (e.key === "Escape" && open && !inDropdown(e.target)) { e.stopPropagation(); setOpen(false); button.current?.focus(); } }}
+      onBlur={(e) => { if (open && e.relatedTarget && !root.current?.contains(e.relatedTarget as Node) && !inDropdown(e.relatedTarget)) setOpen(false); }}>
       <button type="button" ref={button} className={count ? "menu-btn active" : "menu-btn"} aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}>
         Filters{count > 0 && <span className="menu-count" aria-label={`, ${count} applied`}>{count}</span>}
       </button>

@@ -1,6 +1,6 @@
 import { RefObject, useEffect } from "react";
 
-const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
  * Modal behaviour for a dialog element: focus moves into it when it opens, Tab stays inside it,
@@ -16,7 +16,8 @@ export function useDialog(ref: RefObject<HTMLElement>, onClose: () => void, view
     if (!el.contains(document.activeElement)) el.querySelector<HTMLElement>(FOCUSABLE)?.focus();
 
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { e.stopPropagation(); onClose(); return; }
+      // defaultPrevented: an open Dropdown inside the dialog has already used this Escape to close its list.
+      if (e.key === "Escape") { if (!e.defaultPrevented) { e.stopPropagation(); onClose(); } return; }
       if (e.key !== "Tab") return;
       const items = [...el.querySelectorAll<HTMLElement>(FOCUSABLE)];
       if (items.length === 0) return;

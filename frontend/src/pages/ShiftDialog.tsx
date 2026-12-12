@@ -5,6 +5,7 @@ import TimeInput from "../components/TimeInput";
 import { formatDateTime } from "../dates";
 import { useDialog } from "../useDialog";
 import { invalidateSchedule } from "../refresh";
+import Dropdown from "../components/Dropdown";
 
 export interface DialogState { employeeId: number; date: Date; shift?: Shift }
 
@@ -29,6 +30,7 @@ export default function ShiftDialog({ state, users, onClose }: { state: DialogSt
   const [warnings, setWarnings] = useState<string[]>([]);
   const dialogRef = useRef<HTMLFormElement & HTMLDivElement>(null);
   useDialog(dialogRef, onClose, warnings.length > 0);
+  const pressedBackdrop = useRef(false);
 
   const done = (s?: Shift) => {
     invalidateSchedule(qc);
@@ -66,13 +68,14 @@ export default function ShiftDialog({ state, users, onClose }: { state: DialogSt
   }
 
   return (
-    <div className="backdrop" onClick={onClose}>
+    // Close only for a click that also started on the backdrop: the click that dismisses an open Dropdown list did not.
+    <div className="backdrop" onPointerDown={(e) => { pressedBackdrop.current = e.target === e.currentTarget; }}
+         onClick={() => { if (pressedBackdrop.current) onClose(); pressedBackdrop.current = false; }}>
       <form className="dialog" role="dialog" aria-modal="true" aria-labelledby="shift-dialog-title" ref={dialogRef} onClick={(e) => e.stopPropagation()} onSubmit={submit}>
         <h3 id="shift-dialog-title">{shift ? "Edit shift" : "New shift"}</h3>
         <label>Employee
-          <select value={employeeId} onChange={(e) => setEmployeeId(+e.target.value)}>
-            {users.map((u) => <option key={u.id} value={u.id}>{u.name}{u.is_active ? "" : " (inactive)"}</option>)}
-          </select>
+          <Dropdown value={String(employeeId)} onChange={(v) => setEmployeeId(+v)}
+                    options={users.map((u) => ({ value: String(u.id), label: u.is_active ? u.name : `${u.name} (inactive)` }))} />
         </label>
         <div className="when">
           <label>Start date<input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required /></label>
