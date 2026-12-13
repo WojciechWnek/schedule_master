@@ -42,15 +42,18 @@ export const parsePage = (p: URLSearchParams): number => Math.max(1, toInt(p.get
 
 export const parseLimit = (p: URLSearchParams): Limit => LIMITS.find((l) => String(l) === p.get("limit")) ?? DEFAULT_LIMIT;
 
-/** The query string (no leading "?") for these filters, used for both the page URL and GET /users/search. Built by hand because URLSearchParams would escape the commas in days. */
-export function toQuery(f: EmployeeFilters, page = 1, limit: Limit = DEFAULT_LIMIT): string {
+/** The filters as "name=value" parts, the ones that are set. Built by hand because URLSearchParams would escape the commas in days. */
+export function filterParams(f: EmployeeFilters): string[] {
   const parts: string[] = [];
   if (f.search) parts.push(`q=${encodeURIComponent(f.search)}`);
   if (f.shift !== "all") parts.push(`shift=${f.shift}`);
   if (f.days.length) parts.push(`days=${f.days.map((d) => DAY_KEYS[d]).join(",")}`);
-  parts.push(`page=${page}`, `limit=${limit}`);
-  return parts.join("&");
+  return parts;
 }
+
+/** The query string (no leading "?") for these filters, used for both the page URL and GET /users/search. */
+export const toQuery = (f: EmployeeFilters, page = 1, limit: Limit = DEFAULT_LIMIT): string =>
+  [...filterParams(f), `page=${page}`, `limit=${limit}`].join("&");
 
 /** How many of the dropdown filters (shift, days) are set; the search box is shown on its own. */
 export const activeFilterCount = (f: EmployeeFilters) => Number(f.shift !== "all") + Number(f.days.length > 0);

@@ -12,9 +12,10 @@ import ExportMenu from "../components/ExportMenu";
 import LoadError from "../components/LoadError";
 import MessageList from "../components/MessageList";
 import Pager from "../components/Pager";
+import PeopleFilters from "../components/PeopleFilters";
 import IconButton from "../components/IconButton";
 import { addDays, formatDateTime, formatTime, sameDay, startOfWeek, toDateParam } from "../dates";
-import { Limit, parseLimit, parsePage } from "../employees";
+import { activeFilterCount, EmployeeFilters, Limit, parseFilters, parseLimit, parsePage } from "../employees";
 import { hoursInWeek, movedShift, parseOrder, parseWeek, scheduleQuery, Segment, segmentKey, segmentsByCell } from "../schedule";
 import ShiftDialog, { DialogState } from "./ShiftDialog";
 import { invalidateSchedule } from "../refresh";
@@ -57,10 +58,13 @@ export default function Schedule() {
   const order = parseOrder(params);
   const requestedPage = parsePage(params);
   const limit = parseLimit(params);
-  const go = (o: RowOrder, n: number, replace: boolean, l: Limit = limit, week = weekStart) => navigate({ search: scheduleQuery(week, o, n, l) }, { replace });
+  const filters = parseFilters(params);
+  const narrowed = isManager && (filters.search !== "" || activeFilterCount(filters) > 0);
+  const go = (o: RowOrder, n: number, replace: boolean, l: Limit = limit, week = weekStart, f = filters) => navigate({ search: scheduleQuery(week, o, n, l, f) }, { replace });
   const goToPage = (n: number, replace = false) => go(order, n, replace);
   const setOrder = (o: RowOrder) => go(o, 1, true);
   const setLimit = (l: Limit) => go(order, 1, true, l);
+  const setFilters = (change: Partial<EmployeeFilters>) => go(order, 1, true, limit, weekStart, { ...filters, ...change });
   // A bare or partial URL is completed, so week, page and limit are always visible in it.
   useEffect(() => {
     if (params.get("week") !== toDateParam(weekStart) || params.get("page") !== String(requestedPage) || params.get("limit") !== String(limit)) go(order, requestedPage, true);
@@ -157,8 +161,8 @@ export default function Schedule() {
   const goToWeek = (d: Date) => go(order, 1, false, limit, d); // a history entry, so Back returns to the week before
 
   const rowsQ = useQuery({
-    queryKey: ["users", "schedule", order, weekStart.toISOString(), requestedPage, limit],
-    queryFn: () => api.scheduleRows(order, weekStart, weekEnd, requestedPage, limit),
+    queryKey: ["users", "schedule", order, weekStart.toISOString(), requestedPage, limit, filters],
+    queryFn: () => api.scheduleRows(order, weekStart, weekEnd, requestedPage, limit, filters),
     placeholderData: keepPreviousData,
   });
   const usersQ = useQuery({ queryKey: ["users"], queryFn: api.users }); // everyone, for the shift dialog's employee list
@@ -224,6 +228,7 @@ export default function Schedule() {
         <LoadError className={cn(card, "mb-3")} message={`Couldn't load the schedule: ${loadError.message}`}
                    onRetry={() => { void rowsQ.refetch(); void usersQ.refetch(); void shiftsQ.refetch(); }} />
       )}
+      {isManager && <PeopleFilters filters={filters} onChange={setFilters} />}
       <div className={cn("overflow-x-auto", shiftsQ.isPlaceholderData && "opacity-55")} aria-busy={shiftsQ.isFetching}>
         <table className="w-full min-w-[960px] table-fixed border-collapse border border-ink phone:block phone:min-w-0 phone:border-0">
           <caption className="sr-only">Weekly schedule, {days[0].toLocaleDateString()} to {days[6].toLocaleDateString()}</caption>
@@ -287,11 +292,11 @@ export default function Schedule() {
                 <td className="w-16 border-b border-l p-2 align-top text-muted-foreground phone:block phone:w-auto phone:border-0 phone:px-3 phone:before:content-['Total_'] phone:after:content-['_h']" data-label="Hours">{(hours.get(u.id) ?? 0).toFixed(1)}</td>
               </tr>
             ))}
-            {rows.length === 0 && !loadError && !rowsQ.isPending && <tr className="phone:block"><td colSpan={9} className="border-b p-2 text-center text-muted-foreground phone:block">No employees yet. A manager can add people under Employees.</td></tr>}
+            {rows.length === 0 && !loadError && !rowsQ.isPending && <tr className="phone:block"><td colSpan={9} className="border-b p-2 text-center text-muted-foreground phone:block">{narrowed ? "No employees match these filters." : "No employees yet. A manager can add people under Employees."}</td></tr>}
           </tbody>
         </table>
       </div>
-      <Pager label="Schedule pages" page={page} pages={pages} limit={limit} onPage={(n) => goToPage(n)} onLimit={setLimit} summary={`${total} ${total === 1 ? "person" : "people"}`} />
+      <Pager label="Schedule pages" page={page} pages={pages} limit={limit} onPage={(n) => goToPage(n)} onLimit={setLimit} summary={`${total} ${narrowed ? "matching " : ""}${total === 1 ? "person" : "people"}`} />
       {dialog && <ShiftDialog state={dialog} users={users.filter((u) => u.is_active || u.id === dialog.employeeId)} onClose={() => setDialog(null)} />}
     </div>
   );

@@ -1,30 +1,25 @@
 import { cn } from "cn";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { UserCheck, UserX } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import AddPersonDialog from "../components/AddPersonDialog";
-import DayPicker from "../components/DayPicker";
 import DeleteButton from "../components/DeleteButton";
-import { Fieldset } from "../components/Field";
 import LoadError from "../components/LoadError";
 import Page from "../components/Page";
 import RowActions from "../components/RowActions";
-import FiltersMenu from "../components/FiltersMenu";
 import EditDefaultsDialog from "../components/EditDefaultsDialog";
 import IconButton from "../components/IconButton";
 import Pager from "../components/Pager";
+import PeopleFilters from "../components/PeopleFilters";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip";
 import { DAY_NAMES } from "../days";
 import { useLocations } from "../locations";
 import { shiftHours, useShiftTypes } from "../shiftTypes";
 import { EmployeeFilters, Limit, activeFilterCount, effectivePrefs, parseFilters, parseLimit, parsePage, toQuery } from "../employees";
-import Dropdown from "../components/Dropdown";
-import { Input } from "../components/ui/input";
-import { Label } from "../components/ui/label";
 import { Table, Td, Th } from "../components/ui/table";
 import { Loading, Note } from "../components/ui/typography";
 
@@ -64,17 +59,6 @@ export default function Employees() {
   const pages = usersQ.data?.pages ?? 1;
   const narrowed = filters.search !== "" || activeFilterCount(filters) > 0;
 
-  // The search box is local state so typing is instant; the URL (and so the request) follows 250 ms after the last keystroke.
-  const [text, setText] = useState(filters.search);
-  useEffect(() => setText(filters.search), [filters.search]); // back/forward, reset or a pasted URL
-  useEffect(() => {
-    if (text === filters.search) return;
-    const t = setTimeout(() => {
-      const now = new URLSearchParams(window.location.search);
-      go(toQuery({ ...parseFilters(now), search: text }, 1, parseLimit(now)), true);
-    }, 250);
-    return () => clearTimeout(t);
-  }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
   const locationName = (id: number | null) => locations.find((l) => l.id === id)?.name ?? "—";
   const refresh = () => qc.invalidateQueries({ queryKey: ["users"] });
   const onError = (e: Error) => toast.error(e.message);
@@ -101,16 +85,7 @@ export default function Employees() {
     <Page title="Employees" actions={<AddPersonDialog onSave={(person) => create.mutateAsync(person)} />}>
       {usersQ.isError && <LoadError message={`Couldn't load employees: ${usersQ.error.message}`} onRetry={() => { void usersQ.refetch(); }} />}
       {usersQ.isPending && <Loading />}
-      <div className="my-3 flex flex-wrap items-center gap-2.5" role="search" aria-label="Filter employees">
-        <Input type="search" className="max-w-[420px] min-w-0 flex-[1_1_320px]" aria-label="Search by name or email" placeholder="Search name or email" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} />
-        <FiltersMenu count={activeFilterCount(filters)} onReset={() => change({ shift: "all", days: [] })}>
-          <Label>Preferred shift
-            <Dropdown value={String(filters.shift)} onChange={(v) => change({ shift: v === "all" || v === "none" ? v : +v })}
-                      options={[{ value: "all", label: "All shifts" }, ...shiftTypes.map((t) => ({ value: String(t.id), label: t.name })), { value: "none", label: "No shift set" }]} />
-          </Label>
-          <Fieldset legend="Preferred days (all of)"><DayPicker small value={filters.days} onChange={(days) => change({ days })} /></Fieldset>
-        </FiltersMenu>
-      </div>
+      <PeopleFilters filters={filters} onChange={change} />
       <Table wrapClassName={usersQ.isPlaceholderData ? "opacity-55 transition-opacity" : undefined}>
         <thead><tr><Th>Name</Th><Th>Email</Th><Th>Role</Th><Th>Preferred shift</Th><Th>Preferred days</Th><Th>Preferred location</Th><Th /></tr></thead>
         <tbody>

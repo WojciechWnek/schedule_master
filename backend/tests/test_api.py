@@ -630,3 +630,29 @@ def test_lists_can_be_limited_to_30_or_all(client, manager):
         assert (len(second["items"]), second["pages"], second["page_size"]) == (5, 2, 30)
         every = get(limit="all", page=3)
         assert (len(every["items"]), every["total"], every["page"], every["pages"]) == (35, 35, 1, 1)
+
+
+def test_schedule_rows_take_the_employee_list_filters(client, manager, employee):
+    def add(name, shift, days):
+        account = {"email": f"{name}@example.com", "name": name, "password": "password123"}
+        uid = client.post("/users", json=account, headers=manager).json()["id"]
+        defaults = {"shift": shift, "days": days, "location_id": None}
+        assert client.put(f"/users/{uid}/defaults", json=defaults, headers=manager).status_code == 200
+
+    add("zed", 1, [0, 1, 2, 3, 4])
+    add("yan", 2, [2, 3, 4, 5, 6])
+
+    def names(headers=manager, **params):
+        r = client.get("/users/schedule", params={**ORDER_WINDOW, "order": "name", "limit": "all", **params}, headers=headers)
+        assert r.status_code == 200, r.text
+        assert r.json()["total"] == len(r.json()["items"])
+        return [u["name"] for u in r.json()["items"]]
+
+    assert names(q="ZED") == ["zed"]
+    assert names(shift="2") == ["yan"]
+    assert names(days="mon,tue") == ["zed"]
+    assert names(days="wed", shift="1") == ["zed"]
+    assert names(q="nobody") == []
+    assert client.get("/users/schedule", params={**ORDER_WINDOW, "days": "noday"}, headers=manager).status_code == 422
+    # an employee still gets their own row, whatever the filters say
+    assert len(names(headers=employee, q="nobody", shift="2")) == 1

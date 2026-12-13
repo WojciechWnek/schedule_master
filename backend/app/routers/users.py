@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import case, delete, func, or_, select, update
+from sqlalchemy import and_, case, delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from ..config import settings
@@ -41,6 +41,37 @@ def list_users(
     return [user]
 
 
+# The filters both paged lists take.
+Q_QUERY = Query("", max_length=120, description="Matches name or email, ignoring case")
+SHIFT_QUERY = Query(None, description='A shift type id, or "none" for people with no shift')
+DAYS_QUERY = Query(None, description="Weekday names (mon..sun), comma-separated; matches people whose days include all of them")
+
+
+def _filters(db: Session, q: str, shift: str | None, days: str | None) -> list:
+    """SQL conditions on User for the list filters.
+
+    Shift and days are matched against what auto-schedule uses: the person's own preference, otherwise the manager's
+    default. Days live in a JSON column, so they are matched in Python (only ids and day lists are loaded).
+    """
+    shift_filter = _parse_shift(shift)
+    wanted_days = _parse_days(days)
+    where = []
+    needle = q.strip()
+    if needle:
+        like = "%" + needle.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        where.append(or_(User.name.ilike(like, escape="\\"), User.email.ilike(like, escape="\\")))
+    effective_shift = func.coalesce(User.preferred_shift, User.default_shift)
+    if shift_filter == "none":
+        where.append(effective_shift.is_(None))
+    elif shift_filter is not None:
+        where.append(effective_shift == shift_filter)
+    if wanted_days:
+        rows = db.execute(select(User.id, User.preferred_days, User.default_days).where(*where)).all()
+        ids = [r.id for r in rows if wanted_days <= set(r.preferred_days if r.preferred_days is not None else (r.default_days or []))]
+        where.append(User.id.in_(ids))
+    return where
+
+
 @router.get("/schedule", response_model=SchedulePage)
 def schedule_rows(
     from_: datetime = Query(..., alias="from", description="Start of the week (with a UTC offset)"),
@@ -49,13 +80,17 @@ def schedule_rows(
         "days", description='"days" (by first day worked), "name", "shifts" (most first) or "hours" (most first)'),
     page: int = Query(1, ge=1),
     limit: str = LIMIT_QUERY,
+    q: str = Q_QUERY,
+    shift: str | None = SHIFT_QUERY,
+    days: str | None = DAYS_QUERY,
     db: Session = Depends(get_db),
     user: User = Depends(current_user),
 ):
     """The rows of the schedule grid for the week from..to, ordered and paged here.
 
     Rows are the active people, plus anyone inactive who still has a shift in the window. Employees only ever get
-    themselves. Orders (ties always by name, then id; people with nothing in the window come last):
+    themselves, and the filters (the same as GET /users/search) don't apply to them: otherwise they could probe for their
+    manager-only defaults. Orders (ties always by name, then id; people with nothing in the window come last):
     days = by the first day they work, then by when that first shift starts; name; shifts / hours = most first, counting only
     the part of each shift inside the window. A shift that began before `from` counts from `from`.
     """
@@ -67,7 +102,7 @@ def schedule_rows(
         return SchedulePage(items=[UserOut.model_validate(user)], total=1, page=1, pages=1, page_size=_paginate(1, 1, limit)[2])
 
     works = select(Shift.employee_id).where(Shift.start < to, Shift.end > from_)
-    where = or_(User.is_active.is_(True), User.id.in_(works))
+    where = and_(or_(User.is_active.is_(True), User.id.in_(works)), *_filters(db, q, shift, days))
     total = db.scalar(select(func.count()).select_from(User).where(where)) or 0
     page, pages, page_size, offset = _paginate(total, page, limit)
 
@@ -132,49 +167,19 @@ def _parse_days(value: str | None) -> set[int]:
 
 @router.get("/search", response_model=EmployeePage, dependencies=[Depends(require_manager)])
 def search_users(
-    q: str = Query("", max_length=120, description="Matches name or email, ignoring case"),
-    shift: str | None = Query(None, description='A shift type id, or "none" for people with no shift'),
-    days: str | None = Query(None, description="Weekday names (mon..sun), comma-separated; matches people whose days include all of them"),
+    q: str = Q_QUERY,
+    shift: str | None = SHIFT_QUERY,
+    days: str | None = DAYS_QUERY,
     page: int = Query(1, ge=1),
     limit: str = LIMIT_QUERY,
     db: Session = Depends(get_db),
 ):
-    """The manager's Employees list, filtered and paged here rather than in the browser.
-
-    Shift and days are matched against what auto-schedule uses: the person's own preference, otherwise the manager's
-    default. Name/email and shift are filtered in SQL. Days live in a JSON column, so when they are given the candidate
-    rows' days are matched in Python (only ids and day lists are loaded) before the page is cut.
-    """
-    shift_filter = _parse_shift(shift)
-    wanted_days = _parse_days(days)
-
-    where = []
-    needle = q.strip()
-    if needle:
-        like = "%" + needle.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-        where.append(or_(User.name.ilike(like, escape="\\"), User.email.ilike(like, escape="\\")))
-    effective_shift = func.coalesce(User.preferred_shift, User.default_shift)
-    if shift_filter == "none":
-        where.append(effective_shift.is_(None))
-    elif shift_filter is not None:
-        where.append(effective_shift == shift_filter)
-
-    order = (User.name, User.id)
-    if wanted_days:
-        rows = db.execute(select(User.id, User.preferred_days, User.default_days).where(*where).order_by(*order)).all()
-        ids = [r.id for r in rows if wanted_days <= set(r.preferred_days if r.preferred_days is not None else (r.default_days or []))]
-        total = len(ids)
-    else:
-        total = db.scalar(select(func.count()).select_from(User).where(*where)) or 0
+    """The manager's Employees list, filtered and paged here rather than in the browser."""
+    where = _filters(db, q, shift, days)
+    total = db.scalar(select(func.count()).select_from(User).where(*where)) or 0
     page, pages, page_size, offset = _paginate(total, page, limit)
-
-    if wanted_days:
-        window = ids[offset:offset + page_size]
-        users = {u.id: u for u in db.scalars(select(User).where(User.id.in_(window)))}
-        users_page = [users[i] for i in window]
-    else:
-        users_page = db.scalars(select(User).where(*where).order_by(*order).limit(page_size).offset(offset)).all()
-    items = [EmployeeRow(**UserOut.model_validate(u).model_dump(), defaults=_defaults(u)) for u in users_page]
+    users = db.scalars(select(User).where(*where).order_by(User.name, User.id).limit(page_size).offset(offset)).all()
+    items = [EmployeeRow(**UserOut.model_validate(u).model_dump(), defaults=_defaults(u)) for u in users]
     return EmployeePage(items=items, total=total, page=page, pages=pages, page_size=page_size)
 
 

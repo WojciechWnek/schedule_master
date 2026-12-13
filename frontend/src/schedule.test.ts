@@ -101,6 +101,9 @@ describe("schedule URL state", () => {
     expect(scheduleQuery(monday, "name", 1, 30)).toBe("week=2030-01-07&order=name&page=1&limit=30");
     expect(scheduleQuery(monday, "hours", 2, "all")).toBe("week=2030-01-07&order=hours&page=2&limit=all");
   });
+  it("writes the list filters before page and limit", () => {
+    expect(scheduleQuery(monday, "name", 1, 10, { search: "ann b", shift: 2, days: [0, 2] })).toBe("week=2030-01-07&order=name&q=ann%20b&shift=2&days=mon,wed&page=1&limit=10");
+  });
   it("reads the week as its Monday, falling back to this week", () => {
     const today = new Date(2030, 2, 14, 15, 30); // a Thursday
     const thisWeek = new Date(2030, 2, 11);

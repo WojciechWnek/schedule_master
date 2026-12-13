@@ -1,5 +1,5 @@
 import type { RowOrder, Shift, ShiftInput } from "./api";
-import type { Limit } from "./employees";
+import { EmployeeFilters, filterParams, Limit, NO_FILTERS } from "./employees";
 import { addDays, startOfWeek, toDateParam } from "./dates";
 
 /** The part of a shift that falls on one calendar day (a night shift yields one segment per day it touches). */
@@ -82,10 +82,10 @@ export function parseWeek(p: URLSearchParams, today: Date = new Date()): Date {
   return startOfWeek(y && toDateParam(date) === value ? date : today);
 }
 
-/** The page query string (no leading "?") for a week, order, page and limit. */
-export function scheduleQuery(week: Date, order: RowOrder, page: number, limit: Limit): string {
+/** The page query string (no leading "?") for a week, order, page, limit and the list filters. */
+export function scheduleQuery(week: Date, order: RowOrder, page: number, limit: Limit, filters: EmployeeFilters = NO_FILTERS): string {
   const parts = [`week=${toDateParam(week)}`];
   if (order !== DEFAULT_ORDER) parts.push(`order=${order}`);
-  parts.push(`page=${page}`, `limit=${limit}`);
+  parts.push(...filterParams(filters), `page=${page}`, `limit=${limit}`);
   return parts.join("&");
 }
