@@ -11,8 +11,9 @@ import Schedule from "./pages/Schedule";
 import Settings from "./pages/Settings";
 import SignUp from "./pages/SignUp";
 import { Button } from "./components/ui/button";
-import { Card } from "./components/ui/card";
-import { ErrorText, Title } from "./components/ui/typography";
+import LoadError from "./components/LoadError";
+import { card } from "./components/ui/card";
+import { Loading } from "./components/ui/typography";
 
 const MAIN = "mx-auto max-w-[1240px] px-5 pt-7 pb-16 phone:px-3 phone:pt-4 phone:pb-12";
 const navClass = ({ isActive }: { isActive: boolean }) =>
@@ -20,7 +21,7 @@ const navClass = ({ isActive }: { isActive: boolean }) =>
 
 function Protected({ children, manager }: { children: ReactNode; manager?: boolean }) {
   const { user, loading } = useAuth();
-  if (loading) return <p className="mx-auto text-center text-muted-foreground">Loading…</p>;
+  if (loading) return <Loading className="text-center text-base" />;
   if (!user) return <Navigate to="/login" replace />;
   if (manager && user.role !== "manager") return <Navigate to="/" replace />;
   return <>{children}</>;
@@ -33,11 +34,8 @@ export default function App() {
     // through to the landing page would look like being signed out, so say what happened instead.
     return (
       <main className={MAIN}>
-        <Card className="grid gap-2.5" role="alert">
-          <Title>Can't reach the server</Title>
-          <ErrorText>{error.message}</ErrorText>
-          <div className="flex gap-2"><Button onClick={retry}>Try again</Button><Button variant="outline" onClick={logout}>Sign out</Button></div>
-        </Card>
+        <LoadError className={card} title="Can't reach the server" message={error.message} onRetry={retry}
+                   actions={<Button variant="outline" onClick={logout}>Sign out</Button>} />
       </main>
     );
   }
@@ -62,7 +60,7 @@ export default function App() {
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route path="/signup" element={<SignUp />} />
-          <Route path="/" element={loading ? <p className="mx-auto text-center text-muted-foreground">Loading…</p> : user ? <Schedule /> : <Landing />} />
+          <Route path="/" element={loading ? <Loading className="text-center text-base" /> : user ? <Schedule /> : <Landing />} />
           <Route path="/preferences" element={<Protected><Preferences /></Protected>} />
           <Route path="/account" element={<Protected><Account /></Protected>} />
           <Route path="/employees" element={<Protected manager><Employees /></Protected>} />

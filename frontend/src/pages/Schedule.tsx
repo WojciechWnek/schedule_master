@@ -9,6 +9,8 @@ import { useAuth } from "../auth";
 import AutoScheduleDialog from "../components/AutoScheduleDialog";
 import ConfirmButton from "../components/ConfirmButton";
 import ExportMenu from "../components/ExportMenu";
+import LoadError from "../components/LoadError";
+import MessageList from "../components/MessageList";
 import Pager from "../components/Pager";
 import IconButton from "../components/IconButton";
 import { addDays, formatDateTime, formatTime, sameDay, startOfWeek, toDateParam } from "../dates";
@@ -18,8 +20,7 @@ import ShiftDialog, { DialogState } from "./ShiftDialog";
 import { invalidateSchedule } from "../refresh";
 import ShiftBlock from "../components/ShiftBlock";
 import { Button } from "../components/ui/button";
-import { Card } from "../components/ui/card";
-import { ErrorText } from "../components/ui/typography";
+import { card } from "../components/ui/card";
 
 const ORDERS: { value: RowOrder; label: string; Icon: LucideIcon }[] = [
   { value: "days", label: "Sort by first working day", Icon: CalendarDays },
@@ -80,7 +81,7 @@ export default function Schedule() {
       // The skipped list needs reading, so this one stays until closed, the next copy, or the week changes.
       copyReport.current = toast.warning(title, {
         duration: Infinity,
-        description: <><strong>Skipped:</strong><ul className="mt-1.5 max-h-[40vh] list-disc overflow-y-auto pl-[18px]">{r.skipped.map((m) => <li key={m}>{m}</li>)}</ul></>,
+        description: <MessageList title="Skipped:" items={r.skipped} className="mt-1.5 max-h-[40vh] overflow-y-auto" />,
       });
     },
     onError: (e: Error) => toast.error(`Couldn't copy: ${e.message}`),
@@ -220,10 +221,8 @@ export default function Schedule() {
         )}
       </div>
       {loadError && (
-        <Card className="mb-3 grid gap-2.5" role="alert">
-          <ErrorText>Couldn't load the schedule: {loadError.message}</ErrorText>
-          <Button variant="outline" onClick={() => { void rowsQ.refetch(); void usersQ.refetch(); void shiftsQ.refetch(); }}>Try again</Button>
-        </Card>
+        <LoadError className={cn(card, "mb-3")} message={`Couldn't load the schedule: ${loadError.message}`}
+                   onRetry={() => { void rowsQ.refetch(); void usersQ.refetch(); void shiftsQ.refetch(); }} />
       )}
       <div className={cn("overflow-x-auto", shiftsQ.isPlaceholderData && "opacity-55")} aria-busy={shiftsQ.isFetching}>
         <table className="w-full min-w-[960px] table-fixed border-collapse border border-ink phone:block phone:min-w-0 phone:border-0">

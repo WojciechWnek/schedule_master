@@ -1,29 +1,32 @@
 import { cn } from "cn";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Trash2, UserCheck, UserX } from "lucide-react";
+import { UserCheck, UserX } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import AddPersonDialog from "../components/AddPersonDialog";
-import ConfirmButton from "../components/ConfirmButton";
+import DayPicker from "../components/DayPicker";
+import DeleteButton from "../components/DeleteButton";
+import { Fieldset } from "../components/Field";
+import LoadError from "../components/LoadError";
+import Page from "../components/Page";
+import RowActions from "../components/RowActions";
 import FiltersMenu from "../components/FiltersMenu";
 import EditDefaultsDialog from "../components/EditDefaultsDialog";
 import IconButton from "../components/IconButton";
 import Pager from "../components/Pager";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip";
-import { DAY_NAMES } from "./Preferences";
+import { DAY_NAMES } from "../days";
+import { useLocations } from "../locations";
 import { shiftHours, useShiftTypes } from "../shiftTypes";
 import { EmployeeFilters, Limit, activeFilterCount, effectivePrefs, parseFilters, parseLimit, parsePage, toQuery } from "../employees";
 import Dropdown from "../components/Dropdown";
-import { Button } from "../components/ui/button";
-import { Card } from "../components/ui/card";
-import { Chip } from "../components/ui/chip";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { Table, Td, Th } from "../components/ui/table";
-import { ErrorText, Note, Title } from "../components/ui/typography";
+import { Loading, Note } from "../components/ui/typography";
 
 // Read-only value tags; the shift colours follow the order of the shift types.
 const PILL = "inline-block rounded-full border px-[7px] py-px text-[13px] whitespace-nowrap";
@@ -32,7 +35,7 @@ const PILL_SHIFT = ["border-shift-edge bg-shift", "border-ink bg-ink text-sheet"
 export default function Employees() {
   const qc = useQueryClient();
   const { user: me } = useAuth();
-  const { data: locations = [] } = useQuery({ queryKey: ["locations"], queryFn: api.locations });
+  const { data: locations = [] } = useLocations();
   const shiftTypes = useShiftTypes().data ?? [];
   // Filters and page live in the URL (?q=&shift=&days=&page=&limit=) and the server does the filtering and paging
   // (GET /users/search). Filter changes replace the history entry so typing doesn't fill the back button; changing page pushes one.
@@ -95,18 +98,9 @@ export default function Employees() {
   const rowBusy = toggle.isPending || remove.isPending;
 
   return (
-    <Card>
-      <div className="mb-5 flex flex-wrap items-baseline justify-between gap-4">
-        <Title>Employees</Title>
-        <AddPersonDialog onSave={(person) => create.mutateAsync(person)} />
-      </div>
-      {usersQ.isError && (
-        <div role="alert">
-          <ErrorText>Couldn't load employees: {usersQ.error.message}</ErrorText>
-          <Button variant="outline" onClick={() => { void usersQ.refetch(); }}>Try again</Button>
-        </div>
-      )}
-      {usersQ.isPending && <Note role="status">Loading…</Note>}
+    <Page title="Employees" actions={<AddPersonDialog onSave={(person) => create.mutateAsync(person)} />}>
+      {usersQ.isError && <LoadError message={`Couldn't load employees: ${usersQ.error.message}`} onRetry={() => { void usersQ.refetch(); }} />}
+      {usersQ.isPending && <Loading />}
       <div className="my-3 flex flex-wrap items-center gap-2.5" role="search" aria-label="Filter employees">
         <Input type="search" className="max-w-[420px] min-w-0 flex-[1_1_320px]" aria-label="Search by name or email" placeholder="Search name or email" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} />
         <FiltersMenu count={activeFilterCount(filters)} onReset={() => change({ shift: "all", days: [] })}>
@@ -114,12 +108,7 @@ export default function Employees() {
             <Dropdown value={String(filters.shift)} onChange={(v) => change({ shift: v === "all" || v === "none" ? v : +v })}
                       options={[{ value: "all", label: "All shifts" }, ...shiftTypes.map((t) => ({ value: String(t.id), label: t.name })), { value: "none", label: "No shift set" }]} />
           </Label>
-          <fieldset className="flex flex-wrap gap-1.5"><legend className="mb-1.5 text-sm text-muted-foreground">Preferred days (all of)</legend>
-            {DAY_NAMES.map((name, d) => (
-              <Chip key={d} className="px-2.5 py-1.5 text-sm" type="checkbox" checked={filters.days.includes(d)}
-                    onChange={() => change({ days: filters.days.includes(d) ? filters.days.filter((x) => x !== d) : [...filters.days, d].sort() })}>{name}</Chip>
-            ))}
-          </fieldset>
+          <Fieldset legend="Preferred days (all of)"><DayPicker small value={filters.days} onChange={(days) => change({ days })} /></Fieldset>
         </FiltersMenu>
       </div>
       <Table wrapClassName={usersQ.isPlaceholderData ? "opacity-55 transition-opacity" : undefined}>
@@ -147,16 +136,15 @@ export default function Employees() {
               <Td>{days ? <><div className="flex gap-1">{days.map((day) => <span key={day} className={PILL}>{DAY_NAMES[day]}</span>)}</div>{!u.preferred_days && isDefault}</> : "—"}</Td>
               <Td>{locationName(location)}{location !== null && !u.preferred_location_id && isDefault}</Td>
               <Td>
-                <div className="flex items-center gap-2">
-                  {u.role === "employee" && <EditDefaultsDialog user={u} defaults={d} locations={locations} shiftTypes={shiftTypes} />}
+                <RowActions>
+                  {u.role === "employee" && <EditDefaultsDialog user={u} defaults={d} shiftTypes={shiftTypes} />}
                   {u.id !== me?.id && <>
                     <IconButton tooltip={u.is_active ? "Deactivate" : "Activate"} disabled={rowBusy} aria-label={`${u.is_active ? "Deactivate" : "Activate"} ${u.name}`} onClick={() => toggle.mutate({ id: u.id, active: !u.is_active })}>
                       {u.is_active ? <UserX aria-hidden="true" /> : <UserCheck aria-hidden="true" />}
                     </IconButton>
-                    <ConfirmButton tooltip="Delete" variant="danger" disabled={rowBusy} aria-label={`Delete ${u.name}`} destructive title={`Delete ${u.name}?`} confirmLabel="Delete"
-                                   description="Their account and all their shifts will be deleted. This cannot be undone." onConfirm={() => remove.mutate(u)}><Trash2 aria-hidden="true" /></ConfirmButton>
+                    <DeleteButton name={u.name} disabled={rowBusy} description="Their account and all their shifts will be deleted. This cannot be undone." onConfirm={() => remove.mutate(u)} />
                   </>}
-                </div>
+                </RowActions>
               </Td>
             </tr>
             );
@@ -166,6 +154,6 @@ export default function Employees() {
       {usersQ.isSuccess && total === 0 && <Note role="status">{narrowed ? "No employees match these filters." : "No employees yet."}</Note>}
       <Pager label="Employees pages" page={page} pages={pages} limit={limit} onPage={setPage} onLimit={setLimit}
              summary={`${total} ${narrowed ? "matching " : ""}${total === 1 ? "person" : "people"}`} />
-    </Card>
+    </Page>
   );
 }

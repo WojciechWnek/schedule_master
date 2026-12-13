@@ -12,8 +12,12 @@ function Note({ className, ...props }: React.ComponentProps<"p">) {
   return <p className={cn("text-sm text-muted-foreground", className)} {...props} />
 }
 
+function Loading({ className, ...props }: React.ComponentProps<"p">) {
+  return <Note role="status" className={className} {...props}>Loading…</Note>
+}
+
 function ErrorText({ className, ...props }: React.ComponentProps<"p">) {
   return <p className={cn("font-medium text-destructive", className)} {...props} />
 }
 
-export { Title, Heading, Note, ErrorText }
+export { Title, Heading, Note, Loading, ErrorText }
