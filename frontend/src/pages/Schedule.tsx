@@ -11,9 +11,9 @@ import ConfirmButton from "../components/ConfirmButton";
 import ExportMenu from "../components/ExportMenu";
 import Pager from "../components/Pager";
 import IconButton from "../components/IconButton";
-import { addDays, formatDateTime, formatTime, sameDay, startOfWeek } from "../dates";
+import { addDays, formatDateTime, formatTime, sameDay, startOfWeek, toDateParam } from "../dates";
 import { Limit, parseLimit, parsePage } from "../employees";
-import { hoursInWeek, movedShift, parseOrder, scheduleQuery, Segment, segmentKey, segmentsByCell } from "../schedule";
+import { hoursInWeek, movedShift, parseOrder, parseWeek, scheduleQuery, Segment, segmentKey, segmentsByCell } from "../schedule";
 import ShiftDialog, { DialogState } from "./ShiftDialog";
 import { invalidateSchedule } from "../refresh";
 import ShiftBlock from "../components/ShiftBlock";
@@ -46,28 +46,30 @@ export default function Schedule() {
   const qc = useQueryClient();
   const { user } = useAuth();
   const isManager = user?.role === "manager";
-  const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
   const [dialog, setDialog] = useState<DialogState | null>(null);
-  // Order, page and limit live in the URL (?order=&page=&limit=, as the Employees page does with its filters) and are sent to the server,
-  // which sorts and pages the rows. A new week or order starts again at page 1.
+  // Week, order, page and limit live in the URL (?week=&order=&page=&limit=, as the Employees page does with its filters) and are sent to
+  // the server, which sorts and pages the rows. A new week or order starts again at page 1.
   const [params] = useSearchParams();
   const navigate = useNavigate();
+  const weekTime = +parseWeek(params);
+  const weekStart = useMemo(() => new Date(weekTime), [weekTime]);
   const order = parseOrder(params);
   const requestedPage = parsePage(params);
   const limit = parseLimit(params);
-  const go = (o: RowOrder, n: number, replace: boolean, l: Limit = limit) => navigate({ search: scheduleQuery(o, n, l) }, { replace });
+  const go = (o: RowOrder, n: number, replace: boolean, l: Limit = limit, week = weekStart) => navigate({ search: scheduleQuery(week, o, n, l) }, { replace });
   const goToPage = (n: number, replace = false) => go(order, n, replace);
   const setOrder = (o: RowOrder) => go(o, 1, true);
   const setLimit = (l: Limit) => go(order, 1, true, l);
-  // A bare or partial URL is completed, so page and limit are always visible in it.
+  // A bare or partial URL is completed, so week, page and limit are always visible in it.
   useEffect(() => {
-    if (params.get("page") !== String(requestedPage) || params.get("limit") !== String(limit)) go(order, requestedPage, true);
+    if (params.get("week") !== toDateParam(weekStart) || params.get("page") !== String(requestedPage) || params.get("limit") !== String(limit)) go(order, requestedPage, true);
   }, [params]); // eslint-disable-line react-hooks/exhaustive-deps
   // The copy report doesn't time out, so remember it to close it once it no longer describes what's on screen. A new
   // id each time: sonner swallows a toast that reuses the id of one just dismissed.
   const copyReport = useRef<string | number>();
   const dismissCopyReport = useCallback(() => { if (copyReport.current !== undefined) toast.dismiss(copyReport.current); }, []);
-  useEffect(() => dismissCopyReport, [dismissCopyReport]); // on leaving the page
+  // Switching weeks (by button or browser Back) or leaving the page closes it.
+  useEffect(() => dismissCopyReport, [weekTime, dismissCopyReport]);
   const copy = useMutation({
     mutationFn: () => api.copyWeek(addDays(weekStart, -7), weekStart),
     onSuccess: (r) => {
@@ -151,8 +153,7 @@ export default function Schedule() {
   };
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart]);
   const weekEnd = addDays(weekStart, 7);
-  // Switching weeks closes the previous week's copy report, which no longer describes what's on screen.
-  const goToWeek = (d: Date) => { setWeekStart(d); goToPage(1, true); dismissCopyReport(); };
+  const goToWeek = (d: Date) => go(order, 1, false, limit, d); // a history entry, so Back returns to the week before
 
   const rowsQ = useQuery({
     queryKey: ["users", "schedule", order, weekStart.toISOString(), requestedPage, limit],

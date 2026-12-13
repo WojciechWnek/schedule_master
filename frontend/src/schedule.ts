@@ -1,6 +1,6 @@
 import type { RowOrder, Shift, ShiftInput } from "./api";
 import type { Limit } from "./employees";
-import { addDays } from "./dates";
+import { addDays, startOfWeek, toDateParam } from "./dates";
 
 /** The part of a shift that falls on one calendar day (a night shift yields one segment per day it touches). */
 export interface Segment {
@@ -65,17 +65,27 @@ export function movedShift(shift: Shift, employeeId: number, dayDelta: number): 
   };
 }
 
-// The schedule's row order, page and limit live in the URL (?order=name&page=2&limit=30) and are sent to the server, which
-// does the sorting and paging. The default order is left out; page and limit are always written.
+// The shown week and the row order, page and limit live in the URL (?week=2026-12-07&order=name&page=2&limit=30) and are
+// sent to the server, which picks, sorts and pages. The default order is left out; week, page and limit are always written.
 export const DEFAULT_ORDER: RowOrder = "days";
 const ORDERS: RowOrder[] = ["days", "name", "shifts", "hours"];
 
 /** The order named in the URL; anything missing or unknown falls back to the default. */
 export const parseOrder = (p: URLSearchParams): RowOrder => ORDERS.find((o) => o === p.get("order")) ?? DEFAULT_ORDER;
 
-/** The page query string (no leading "?") for an order, page and limit. */
-export function scheduleQuery(order: RowOrder, page: number, limit: Limit): string {
-  const parts: string[] = order === DEFAULT_ORDER ? [] : [`order=${order}`];
+/** The Monday of the week named in the URL (any day of it will do); anything missing or unreal means this week. */
+export function parseWeek(p: URLSearchParams, today: Date = new Date()): Date {
+  const value = p.get("week") ?? "";
+  const [, y, m, d] = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) ?? [];
+  const date = new Date(Number(y), Number(m) - 1, Number(d));
+  // Date rolls 31 February over into March, so only a date that reads back the same is real.
+  return startOfWeek(y && toDateParam(date) === value ? date : today);
+}
+
+/** The page query string (no leading "?") for a week, order, page and limit. */
+export function scheduleQuery(week: Date, order: RowOrder, page: number, limit: Limit): string {
+  const parts = [`week=${toDateParam(week)}`];
+  if (order !== DEFAULT_ORDER) parts.push(`order=${order}`);
   parts.push(`page=${page}`, `limit=${limit}`);
   return parts.join("&");
 }

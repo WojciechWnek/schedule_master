@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Shift } from "./api";
 import { addDays } from "./dates";
-import { hoursInWeek, movedShift, parseOrder, scheduleQuery, segmentKey, segmentsByCell } from "./schedule";
+import { hoursInWeek, movedShift, parseOrder, parseWeek, scheduleQuery, segmentKey, segmentsByCell } from "./schedule";
 
 const WEEK = Array.from({ length: 7 }, (_, i) => addDays(new Date(2030, 0, 7), i)); // Mon 7 Jan .. Sun 13 Jan, local midnights
 
@@ -95,10 +95,20 @@ describe("movedShift", () => {
 
 describe("schedule URL state", () => {
   const url = (s: string) => new URLSearchParams(s);
-  it("leaves out the default order but always writes page and limit", () => {
-    expect(scheduleQuery("days", 1, 10)).toBe("page=1&limit=10");
-    expect(scheduleQuery("name", 1, 30)).toBe("order=name&page=1&limit=30");
-    expect(scheduleQuery("hours", 2, "all")).toBe("order=hours&page=2&limit=all");
+  const monday = new Date(2030, 0, 7);
+  it("leaves out the default order but always writes week, page and limit", () => {
+    expect(scheduleQuery(monday, "days", 1, 10)).toBe("week=2030-01-07&page=1&limit=10");
+    expect(scheduleQuery(monday, "name", 1, 30)).toBe("week=2030-01-07&order=name&page=1&limit=30");
+    expect(scheduleQuery(monday, "hours", 2, "all")).toBe("week=2030-01-07&order=hours&page=2&limit=all");
+  });
+  it("reads the week as its Monday, falling back to this week", () => {
+    const today = new Date(2030, 2, 14, 15, 30); // a Thursday
+    const thisWeek = new Date(2030, 2, 11);
+    expect(parseWeek(url("week=2030-01-07"), today)).toEqual(monday);
+    expect(parseWeek(url("week=2030-01-13"), today)).toEqual(monday); // the Sunday of that week
+    for (const bad of ["", "week=", "week=bogus", "week=2030-02-31", "week=2030-13-01", "week=2030-1-7"]) {
+      expect(parseWeek(url(bad), today)).toEqual(thisWeek);
+    }
   });
   it("reads the order, falling back to the default for anything unknown", () => {
     expect(parseOrder(url("order=shifts"))).toBe("shifts");
@@ -108,6 +118,6 @@ describe("schedule URL state", () => {
     expect(parseOrder(url("order="))).toBe("days");
   });
   it("round-trips", () => {
-    for (const order of ["days", "name", "shifts", "hours"] as const) expect(parseOrder(url(scheduleQuery(order, 2, 10)))).toBe(order);
+    for (const order of ["days", "name", "shifts", "hours"] as const) expect(parseOrder(url(scheduleQuery(monday, order, 2, 10)))).toBe(order);
   });
 });

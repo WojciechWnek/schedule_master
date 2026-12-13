@@ -16,6 +16,9 @@ export function startOfWeek(d: Date): Date {
   return x;
 }
 
+/** "2026-12-07" for d's local calendar date (toISOString() would give the UTC one). */
+export const toDateParam = (d: Date): string => toOffsetISO(d).slice(0, 10);
+
 /** d shifted by n calendar days, keeping the local time of day (so it stays correct across DST changes). */
 export const addDays = (d: Date, n: number): Date => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 
