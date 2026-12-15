@@ -9,6 +9,7 @@ import { useAuth } from "../auth";
 import AutoScheduleDialog from "../components/AutoScheduleDialog";
 import ConfirmButton from "../components/ConfirmButton";
 import ExportMenu from "../components/ExportMenu";
+import HoursWarning from "../components/HoursWarning";
 import LoadError from "../components/LoadError";
 import MessageList from "../components/MessageList";
 import Pager from "../components/Pager";
@@ -16,7 +17,7 @@ import PeopleFilters from "../components/PeopleFilters";
 import IconButton from "../components/IconButton";
 import { addDays, formatDateTime, formatTime, sameDay, startOfWeek, toDateParam } from "../dates";
 import { activeFilterCount, EmployeeFilters, Limit, parseFilters, parseLimit, parsePage } from "../employees";
-import { hoursInWeek, movedShift, parseOrder, parseWeek, scheduleQuery, Segment, segmentKey, segmentsByCell } from "../schedule";
+import { hoursInWeek, movedShift, parseOrder, parseWeek, scheduleQuery, Segment, segmentKey, segmentsByCell, weekWarnings } from "../schedule";
 import ShiftDialog, { DialogState } from "./ShiftDialog";
 import { invalidateSchedule } from "../refresh";
 import ShiftBlock from "../components/ShiftBlock";
@@ -186,6 +187,7 @@ export default function Schedule() {
   // Group once per data/week change instead of re-filtering every cell on every render.
   const cells = useMemo(() => segmentsByCell(shifts, days), [shifts, days]);
   const hours = useMemo(() => hoursInWeek(shifts, days), [shifts, days]);
+  const warnings = useMemo(() => weekWarnings(shifts, weekStart), [shifts, weekStart]);
 
   const openShift = (u: User, seg: Segment) => { dismissUndo(); setDialog({ employeeId: u.id, date: days[seg.dayIndex], shift: seg.shift }); };
 
@@ -259,14 +261,13 @@ export default function Schedule() {
                       onDrop={(e) => drop(e, u, di)}>
                     {(cells.get(cell) ?? []).map((seg) => {
                       const s = seg.shift;
-                      const warnings = s.warnings ?? [];
                       const label = `${u.name}, ${longDay(d)}, ${hm(s.start)} to ${hm(s.end)}${s.position ? `, ${s.position}` : ""}`;
                       const open = () => openShift(u, seg);
                       return (
-                        <ShiftBlock key={`${s.id}-${di}`} flagged={warnings.length > 0} draft={isManager && !s.published}
+                        <ShiftBlock key={`${s.id}-${di}`} draft={isManager && !s.published}
                              at={dayFrac(seg.start, d) * 100} width={Math.max(2, dayFrac(seg.end, seg.start) * 100)}
                              className={cn(isManager && "cursor-pointer", isManager && !weekBusy && "cursor-grab")}
-                             title={[s.position, ...warnings].filter(Boolean).join("\n")}
+                             title={s.position || undefined}
                              {...(isManager ? { role: "button", tabIndex: 0, "aria-label": `Edit shift: ${label}${s.published ? "" : ", draft, not visible to employees"}`, onKeyDown: onActivate(open) } : {})}
                              draggable={isManager && !weekBusy}
                              onDragStart={(e) => {
@@ -280,7 +281,6 @@ export default function Schedule() {
                           {(seg.fromPrev || seg.toNext) && <small className={SUB}>{seg.fromPrev ? "from previous day" : "continues next day"}</small>}
                           {s.position && <small className={SUB}>{s.position}</small>}
                           {isManager && !s.published && <small className="block text-[10px] font-bold tracking-[0.06em] text-ink uppercase">Draft</small>}
-                          {warnings.length > 0 && <span className="sr-only">Warnings: {warnings.join(". ")}</span>}
                         </ShiftBlock>
                       );
                     })}
@@ -289,7 +289,7 @@ export default function Schedule() {
                   </td>
                   );
                 })}
-                <td className="w-16 border-b border-l p-2 align-top text-muted-foreground phone:block phone:w-auto phone:border-0 phone:px-3 phone:before:content-['Total_'] phone:after:content-['_h']" data-label="Hours">{(hours.get(u.id) ?? 0).toFixed(1)}</td>
+                <td className="w-16 border-b border-l p-2 align-top text-muted-foreground phone:block phone:w-auto phone:border-0 phone:px-3 phone:before:content-['Total_']" data-label="Hours"><span className="phone:after:content-['_h']">{(hours.get(u.id) ?? 0).toFixed(1)}</span><HoursWarning messages={warnings.get(u.id)} /></td>
               </tr>
             ))}
             {rows.length === 0 && !loadError && !rowsQ.isPending && <tr className="phone:block"><td colSpan={9} className="border-b p-2 text-center text-muted-foreground phone:block">{narrowed ? "No employees match these filters." : "No employees yet. A manager can add people under Employees."}</td></tr>}

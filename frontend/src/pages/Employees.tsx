@@ -12,10 +12,10 @@ import LoadError from "../components/LoadError";
 import Page from "../components/Page";
 import RowActions from "../components/RowActions";
 import EditDefaultsDialog from "../components/EditDefaultsDialog";
+import Hint from "../components/Hint";
 import IconButton from "../components/IconButton";
 import Pager from "../components/Pager";
 import PeopleFilters from "../components/PeopleFilters";
-import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip";
 import { DAY_NAMES } from "../days";
 import { useLocations } from "../locations";
 import { shiftHours, useShiftTypes } from "../shiftTypes";
@@ -100,10 +100,7 @@ export default function Employees() {
             <tr key={u.id}>
               <Th scope="row">
                 <span className="inline-flex items-center gap-2">
-                  <Tooltip>
-                    <TooltipTrigger asChild><span className={cn("size-[9px] flex-none cursor-default rounded-full", u.is_active ? "bg-success" : "bg-muted-foreground")} role="img" aria-label={u.is_active ? "Active" : "Inactive"} tabIndex={0} /></TooltipTrigger>
-                    <TooltipContent sideOffset={4}>{u.is_active ? "Active" : "Inactive"}</TooltipContent>
-                  </Tooltip>
+                  <Hint label={u.is_active ? "Active" : "Inactive"} className={cn("size-[9px]", u.is_active ? "bg-success" : "bg-muted-foreground")} />
                   {u.name}
                 </span>
               </Th><Td>{u.email}</Td><Td>{u.role}</Td>

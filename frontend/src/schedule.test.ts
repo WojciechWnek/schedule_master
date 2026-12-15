@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Shift } from "./api";
 import { addDays } from "./dates";
-import { hoursInWeek, movedShift, parseOrder, parseWeek, scheduleQuery, segmentKey, segmentsByCell } from "./schedule";
+import { hoursInWeek, movedShift, parseOrder, parseWeek, scheduleQuery, segmentKey, segmentsByCell, weekWarnings } from "./schedule";
 
 const WEEK = Array.from({ length: 7 }, (_, i) => addDays(new Date(2030, 0, 7), i)); // Mon 7 Jan .. Sun 13 Jan, local midnights
 
@@ -122,5 +122,18 @@ describe("schedule URL state", () => {
   });
   it("round-trips", () => {
     for (const order of ["days", "name", "shifts", "hours"] as const) expect(parseOrder(url(scheduleQuery(monday, order, 2, 10)))).toBe(order);
+  });
+});
+
+describe("weekWarnings", () => {
+  const warned = (day: number, warnings: string[]) => ({ ...shift(1, new Date(2030, 0, day, 9), new Date(2030, 0, day, 20)), warnings });
+  it("lists each warning once, naming the day of daily ones", () => {
+    const weekly = "Weekly hours would be 55.0h (limit 48h)";
+    const daily = "Daily hours would be 11.0h (limit 10h)";
+    const found = weekWarnings([warned(8, [daily, weekly]), warned(7, [daily, weekly])], WEEK[0]);
+    expect(found.get(1)).toEqual([weekly, `Mon: ${daily}`, `Tue: ${daily}`]);
+  });
+  it("ignores shifts that started outside the week, and people with nothing to report", () => {
+    expect(weekWarnings([warned(6, ["Weekly hours would be 55.0h (limit 48h)"]), warned(7, [])], WEEK[0]).size).toBe(0);
   });
 });

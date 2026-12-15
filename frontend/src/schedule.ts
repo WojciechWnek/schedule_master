@@ -53,6 +53,27 @@ export function hoursInWeek(shifts: Shift[], days: Date[]): Map<number, number> 
 }
 
 /**
+ * Each employee's hour-limit warnings for the week beginning `weekStart`, for showing once beside their hours. The server
+ * attaches them to every shift they concern, so repeats are dropped and daily ones are labelled with the shift's weekday.
+ */
+export function weekWarnings(shifts: Shift[], weekStart: Date): Map<number, string[]> {
+  const weekEnd = addDays(weekStart, 7);
+  const found = new Map<number, Set<string>>();
+  const inWeek = shifts
+    .map((s) => ({ ...s, at: new Date(s.start) }))
+    .filter((s) => s.at >= weekStart && s.at < weekEnd) // a shift from last week carries last week's totals
+    .sort((a, b) => +a.at - +b.at);
+  for (const s of inWeek) {
+    for (const w of s.warnings) {
+      const text = w.startsWith("Daily") ? `${s.at.toLocaleDateString("en-GB", { weekday: "short" })}: ${w}` : w;
+      found.set(s.employee_id, (found.get(s.employee_id) ?? new Set<string>()).add(text));
+    }
+  }
+  // the week total first, then the days in order
+  return new Map([...found].map(([id, set]) => [id, [...set].sort((a, b) => Number(b.startsWith("Weekly")) - Number(a.startsWith("Weekly")))]));
+}
+
+/**
  * A shift moved by `dayDelta` calendar days to `employeeId`, as an update request body. Start and end keep their
  * wall-clock times, so a 09:00–17:00 shift stays 09:00–17:00 when it is moved across a DST change.
  */
