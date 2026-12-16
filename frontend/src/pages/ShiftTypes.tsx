@@ -13,7 +13,7 @@ import { shiftHours, shiftTone, useShiftTypes } from "../shiftTypes";
 import { Button } from "../components/ui/button";
 
 // name and hours, the day bar, the row buttons; on a phone the bar drops to its own line
-const COLUMNS = "grid-cols-[minmax(0,11rem)_minmax(0,1fr)_5.5rem] phone:grid-cols-[minmax(0,1fr)_5.5rem]";
+const COLUMNS = "grid-cols-[minmax(0,9rem)_minmax(0,1fr)_5.5rem] phone:grid-cols-[minmax(0,1fr)_5.5rem]";
 
 /** Manager-only list of the shifts that people can prefer and auto-schedule fills. */
 export default function ShiftTypes() {

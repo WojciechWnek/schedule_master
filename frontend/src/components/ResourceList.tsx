@@ -11,11 +11,10 @@ interface Props {
   rows: { key: number; cells: ReactNode; actions: ReactNode }[];
   empty: ReactNode; // shown when there are no rows; pass false while still loading
   error?: ReactNode;
-  footer?: ReactNode;
 }
 
 /** A titled list of things a manager maintains: one row each, with its actions at the right edge. */
-export default function ResourceList({ title, action, columns, header, rows, empty, error, footer }: Props) {
+export default function ResourceList({ title, action, columns, header, rows, empty, error }: Props) {
   return (
     <section aria-label={title} className="min-w-0">
       <div className="mb-3 flex min-h-10 items-center justify-between gap-4">
@@ -23,17 +22,16 @@ export default function ResourceList({ title, action, columns, header, rows, emp
         {action}
       </div>
       {error}
-      {header}
+      <div className="min-h-6">{header}</div>
       <ul className="border-t">
         {rows.map((r) => (
-          <li key={r.key} className={cn("grid items-center gap-x-4 gap-y-2 border-b py-3", columns)}>
+          <li key={r.key} className={cn("grid min-h-[4.5rem] items-center gap-x-4 gap-y-2 border-b py-3", columns)}>
             {r.cells}
             <RowActions>{r.actions}</RowActions>
           </li>
         ))}
         {rows.length === 0 && empty && <li className="border-b py-3"><Note>{empty}</Note></li>}
       </ul>
-      {footer && <div className="mt-3">{footer}</div>}
     </section>
   );
 }
