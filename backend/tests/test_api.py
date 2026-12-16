@@ -633,13 +633,15 @@ def test_lists_can_be_limited_to_30_or_all(client, manager):
 
 
 def test_schedule_rows_take_the_employee_list_filters(client, manager, employee):
-    def add(name, shift, days):
+    airport = client.post("/locations", json={"name": "Airport"}, headers=manager).json()["id"]
+
+    def add(name, shift, days, location=None):
         account = {"email": f"{name}@example.com", "name": name, "password": "password123"}
         uid = client.post("/users", json=account, headers=manager).json()["id"]
-        defaults = {"shift": shift, "days": days, "location_id": None}
+        defaults = {"shift": shift, "days": days, "location_id": location}
         assert client.put(f"/users/{uid}/defaults", json=defaults, headers=manager).status_code == 200
 
-    add("zed", 1, [0, 1, 2, 3, 4])
+    add("zed", 1, [0, 1, 2, 3, 4], airport)
     add("yan", 2, [2, 3, 4, 5, 6])
 
     def names(headers=manager, **params):
@@ -653,6 +655,10 @@ def test_schedule_rows_take_the_employee_list_filters(client, manager, employee)
     assert names(days="mon,tue") == ["zed"]
     assert names(days="wed", shift="1") == ["zed"]
     assert names(q="nobody") == []
+    assert names(location=str(airport)) == ["zed"]
+    assert "zed" not in names(location="none") and "yan" in names(location="none")
+    assert [u["name"] for u in client.get("/users/search", params={"location": str(airport)}, headers=manager).json()["items"]] == ["zed"]
+    assert client.get("/users/search", params={"location": "x"}, headers=manager).status_code == 422
     assert client.get("/users/schedule", params={**ORDER_WINDOW, "days": "noday"}, headers=manager).status_code == 422
     # an employee still gets their own row, whatever the filters say
     assert len(names(headers=employee, q="nobody", shift="2")) == 1

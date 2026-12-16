@@ -20,22 +20,25 @@ export interface EmployeeFilters {
   search: string;
   /** "all", "none" (no shift set) or a shift type id. */
   shift: "all" | "none" | number;
+  /** "all", "none" (no location set) or a location id. */
+  location: "all" | "none" | number;
   /** Day numbers (0 = Mon); a person matches when they prefer at least one of them. Empty = no filter. */
   days: number[];
 }
-export const NO_FILTERS: EmployeeFilters = { search: "", shift: "all", days: [] };
+export const NO_FILTERS: EmployeeFilters = { search: "", shift: "all", days: [], location: "all" };
 
 // The list state lives in the URL so a filtered view can be bookmarked, shared or reloaded:
-// ?q=ann&shift=2|none&days=mon,wed,fri&page=2&limit=30 (page and limit are always written, filters only when set, commas
+// ?q=ann&shift=2|none&days=mon,wed,fri&location=1|none&page=2&limit=30 (page and limit are always written, filters only when set, commas
 // stay literal; anything unparseable is ignored). The server takes the same names.
 export const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]; // position = weekday number, Monday=0
 const toInt = (v: string) => (/^\d+$/.test(v) ? Number(v) : null);
 
+/** An id-or-"none" filter; anything else means no filter. */
+const parseChoice = (v: string | null) => (v === "none" ? "none" : (v && toInt(v)) || "all");
+
 export function parseFilters(p: URLSearchParams): EmployeeFilters {
-  const shiftParam = p.get("shift");
-  const shift = shiftParam === "none" ? "none" : (shiftParam && toInt(shiftParam)) || "all";
   const days = [...new Set((p.get("days") ?? "").split(",").map((d) => DAY_KEYS.indexOf(d.trim().toLowerCase())).filter((d) => d >= 0))].sort((a, b) => a - b);
-  return { search: p.get("q") ?? "", shift, days };
+  return { search: p.get("q") ?? "", shift: parseChoice(p.get("shift")), days, location: parseChoice(p.get("location")) };
 }
 
 export const parsePage = (p: URLSearchParams): number => Math.max(1, toInt(p.get("page") ?? "") ?? 1);
@@ -48,6 +51,7 @@ export function filterParams(f: EmployeeFilters): string[] {
   if (f.search) parts.push(`q=${encodeURIComponent(f.search)}`);
   if (f.shift !== "all") parts.push(`shift=${f.shift}`);
   if (f.days.length) parts.push(`days=${f.days.map((d) => DAY_KEYS[d]).join(",")}`);
+  if (f.location !== "all") parts.push(`location=${f.location}`);
   return parts;
 }
 
@@ -55,5 +59,5 @@ export function filterParams(f: EmployeeFilters): string[] {
 export const toQuery = (f: EmployeeFilters, page = 1, limit: Limit = DEFAULT_LIMIT): string =>
   [...filterParams(f), `page=${page}`, `limit=${limit}`].join("&");
 
-/** How many of the dropdown filters (shift, days) are set; the search box is shown on its own. */
-export const activeFilterCount = (f: EmployeeFilters) => Number(f.shift !== "all") + Number(f.days.length > 0);
+/** How many of the dropdown filters (shift, days, location) are set; the search box is shown on its own. */
+export const activeFilterCount = (f: EmployeeFilters) => Number(f.shift !== "all") + Number(f.days.length > 0) + Number(f.location !== "all");
