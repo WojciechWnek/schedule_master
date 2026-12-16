@@ -18,15 +18,12 @@ import Pager from "../components/Pager";
 import PeopleFilters from "../components/PeopleFilters";
 import { DAY_NAMES } from "../days";
 import { useLocations } from "../locations";
-import { shiftHours, useShiftTypes } from "../shiftTypes";
+import { shiftHours, shiftTone, useShiftTypes } from "../shiftTypes";
 import { EmployeeFilters, Limit, activeFilterCount, effectivePrefs, parseFilters, parseLimit, parsePage, toQuery } from "../employees";
 import { Pill, PillTone } from "../components/ui/pill";
 import SetByManager from "../components/SetByManager";
 import { Table, Td, Th } from "../components/ui/table";
 import { Loading, Note } from "../components/ui/typography";
-
-// The shift colours follow the order of the shift types.
-const SHIFT_TONES: PillTone[] = ["light", "dark", "orange"];
 
 /** One value in the table, carrying the manager mark inside when a manager set it. */
 function ValuePill({ byManager, tone, title, children }: { byManager: boolean; tone?: PillTone; title?: string; children: ReactNode }) {
@@ -122,7 +119,7 @@ export default function Employees() {
                   {u.name}
                 </span>
               </Th><Td>{u.email}</Td><Td>{u.role}</Td>
-              <Td>{shift ? <ValuePill byManager={d?.shift != null} tone={SHIFT_TONES[shiftIndex % 3]} title={shiftHours(shift)}>{shift.name}</ValuePill> : "—"}</Td>
+              <Td>{shift ? <ValuePill byManager={d?.shift != null} tone={shiftTone(shiftIndex)} title={shiftHours(shift)}>{shift.name}</ValuePill> : "—"}</Td>
               <Td>{days ? <div className="flex max-w-[300px] flex-wrap gap-1.5">{days.map((day) => <ValuePill key={day} byManager={dayMarked(day)}>{DAY_NAMES[day]}</ValuePill>)}</div> : "—"}</Td>
               <Td>{placeIds ? <div className="flex max-w-[180px] flex-wrap gap-1.5">{placeIds.map((id) => <ValuePill key={id} byManager={placeMarked(id)}>{locationName(id)}</ValuePill>)}</div> : "—"}</Td>
               <Td>

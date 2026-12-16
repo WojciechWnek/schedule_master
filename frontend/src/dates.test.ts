@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { addDays, formatDateTime, formatTime, sameDay, startOfWeek, toOffsetISO } from "./dates";
+import { addDays, daySpans, formatDateTime, formatTime, sameDay, shiftLength, startOfWeek, toOffsetISO } from "./dates";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -91,5 +91,17 @@ describe("24-hour display", () => {
   });
   it("formats date and time", () => {
     expect(formatDateTime(new Date(2030, 0, 7, 21, 0))).toBe("07/01/2030, 21:00");
+  });
+});
+
+describe("daySpans", () => {
+  it("places a shift on a midnight-to-midnight track, wrapping an overnight one", () => {
+    expect(daySpans("06:00", "18:00")).toEqual([[0.25, 0.75]]);
+    expect(daySpans("18:00", "06:00")).toEqual([[0.75, 1], [0, 0.25]]);
+    expect(daySpans("18:00", "00:00")).toEqual([[0.75, 1]]);
+  });
+  it("gives the length, across midnight too", () => {
+    expect(shiftLength("06:00", "15:00")).toBe("9 h");
+    expect(shiftLength("22:00", "06:30")).toBe("8 h 30 min");
   });
 });

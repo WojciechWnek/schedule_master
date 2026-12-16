@@ -33,3 +33,21 @@ export const formatTime = (d: Date | string): string => new Date(d).toLocaleTime
 /** "09/12/2026, 17:30" in the viewer's local time. */
 export const formatDateTime = (d: Date | string): string =>
   new Date(d).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric", ...CLOCK });
+
+const dayFraction = (clock: string) => {
+  const [hours, minutes] = clock.split(":").map(Number);
+  return (hours * 60 + minutes) / 1440;
+};
+
+/** The parts of a day, as [from, to] fractions, covered by "HH:MM" times. An end at or before the start wraps past midnight. */
+export function daySpans(start: string, end: string): [number, number][] {
+  const from = dayFraction(start), to = dayFraction(end);
+  if (to > from) return [[from, to]];
+  return to > 0 ? [[from, 1], [0, to]] : [[from, 1]];
+}
+
+/** How long it lasts, e.g. "9 h" or "8 h 30 min". */
+export function shiftLength(start: string, end: string): string {
+  const minutes = Math.round(daySpans(start, end).reduce((sum, [a, b]) => sum + b - a, 0) * 1440);
+  return `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ""}`;
+}

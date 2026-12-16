@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { api } from "../api";
 import DeleteButton from "../components/DeleteButton";
 import RenameButton from "../components/RenameButton";
-import ResourceTable from "../components/ResourceTable";
+import ResourceList from "../components/ResourceList";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { useLocations } from "../locations";
@@ -25,19 +25,20 @@ export default function Locations() {
   const submit = (e: FormEvent) => { e.preventDefault(); create.mutate(name); };
 
   return (
-    <ResourceTable title="Locations" columns={["Name"]} empty={locationsQ.isSuccess && "No locations yet."}
+    <ResourceList title="Locations" columns="grid-cols-[minmax(0,1fr)_5.5rem]" empty={locationsQ.isSuccess && "No locations yet."}
       rows={locations.map((l) => ({
         key: l.id,
-        cells: [l.name],
+        cells: <p className="font-semibold">{l.name}</p>,
         actions: <>
           <RenameButton title="Rename location" name={l.name} onRename={(n) => rename.mutate({ id: l.id, name: n })} />
-          <DeleteButton name={l.name} description="Employees who preferred it will have no location preference." onConfirm={() => remove.mutate(l)} />
+          <DeleteButton name={l.name} description="It will be taken off everyone's locations." onConfirm={() => remove.mutate(l)} />
         </>,
-      }))}>
-      <form className="flex flex-wrap gap-2" onSubmit={submit}>
-        <Input placeholder="New location" aria-label="New location" value={name} onChange={(e) => setName(e.target.value)} required />
-        <Button>Add location</Button>
-      </form>
-    </ResourceTable>
+      }))}
+      footer={
+        <form className="flex gap-2" onSubmit={submit}>
+          <Input className="min-w-0 flex-1" placeholder="New location" aria-label="New location" value={name} onChange={(e) => setName(e.target.value)} required />
+          <Button>Add location</Button>
+        </form>
+      } />
   );
 }
