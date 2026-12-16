@@ -3,8 +3,9 @@ import { Check, ChevronDown } from "lucide-react";
 import { ComponentPropsWithoutRef, forwardRef, ReactNode } from "react";
 import { DropdownMenu, Select } from "radix-ui";
 import { MENU_ITEM, MENU_LIST, PICKER_TRIGGER } from "./ui/menu";
+import { Pill } from "./ui/pill";
 
-/** `mark` follows the label in a `multiple` list. */
+/** `mark` follows the label in a `multiple` list, whose chosen values show as pills. */
 export interface DropdownOption { value: string; label: string; mark?: ReactNode }
 
 interface Common { options: DropdownOption[]; className?: string; "aria-label"?: string }
@@ -21,9 +22,9 @@ const LIST = cn(MENU_LIST, "z-[60] overflow-hidden");
 const ITEM = cn(MENU_ITEM, "justify-between gap-4");
 
 /** The closed control, the same for one choice and for several. */
-const Trigger = forwardRef<HTMLButtonElement, ComponentPropsWithoutRef<"button">>(({ children, className, ...props }, ref) => (
+const Trigger = forwardRef<HTMLButtonElement, ComponentPropsWithoutRef<"button"> & { valueClassName?: string }>(({ children, className, valueClassName = "truncate", ...props }, ref) => (
   <button type="button" ref={ref} className={cn(PICKER_TRIGGER, className)} {...props}>
-    <span className="truncate">{children}</span>
+    <span className={valueClassName}>{children}</span>
     <ChevronDown aria-hidden="true" />
   </button>
 ));
@@ -39,7 +40,9 @@ export default function Dropdown(props: DropdownProps) {
     return (
       <DropdownMenu.Root>
         <DropdownMenu.Trigger asChild>
-          <Trigger className={className} aria-label={ariaLabel}>{chosen.map((o) => o.label).join(", ") || emptyLabel}</Trigger>
+          <Trigger className={className} aria-label={ariaLabel} valueClassName={chosen.length ? "flex flex-wrap gap-1.5" : "truncate"}>
+            {chosen.length ? chosen.map((o) => <Pill key={o.value} className="inline-flex items-center gap-1">{o.label}{o.mark}</Pill>) : emptyLabel}
+          </Trigger>
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
           <DropdownMenu.Content className={cn(LIST, "max-h-[min(240px,var(--radix-dropdown-menu-content-available-height))] min-w-(--radix-dropdown-menu-trigger-width) overflow-y-auto")}

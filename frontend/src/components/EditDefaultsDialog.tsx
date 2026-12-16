@@ -14,6 +14,7 @@ import ShiftPicker from "./ShiftPicker";
 import SourceMark from "./SourceMark";
 import { Button } from "./ui/button";
 import { Label } from "./ui/label";
+import { Pill } from "./ui/pill";
 
 interface Props { user: User; defaults: Defaults | undefined; shiftTypes: ShiftType[] }
 
@@ -47,7 +48,7 @@ export default function EditDefaultsDialog({ user, defaults, shiftTypes }: Props
   const mark = (preferred: boolean, chosen: boolean) =>
     preferred ? <SourceMark source="preferred" label={`preferred by ${user.name}`} />
       : chosen ? <SourceMark source="manager" label="set by a manager" /> : null;
-  const ownPlaceNames = locations.filter((l) => ownPlaces.includes(l.id)).map((l) => l.name).join(", ");
+  const ownLocations = locations.filter((l) => ownPlaces.includes(l.id));
 
   return (
     <FormDialog
@@ -72,7 +73,9 @@ export default function EditDefaultsDialog({ user, defaults, shiftTypes }: Props
         <LocationDropdown emptyLabel="Not set" value={locationIds} onChange={setLocationIds}
                           markOf={(id) => mark(ownPlaces.includes(id), locationIds.includes(id))} />
       </Label>
-      <p className="text-sm text-muted-foreground">{user.name} prefers: {ownPlaceNames || "no location"}</p>
+      <p className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
+        {user.name} prefers: {ownLocations.length ? ownLocations.map((l) => <Pill key={l.id}>{l.name}</Pill>) : "no location"}
+      </p>
     </FormDialog>
   );
 }

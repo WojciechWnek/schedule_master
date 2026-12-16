@@ -28,9 +28,20 @@ import { Loading, Note } from "../components/ui/typography";
 // The shift colours follow the order of the shift types.
 const SHIFT_TONES: PillTone[] = ["light", "dark", "orange"];
 
-/** A table cell's value, followed by the manager mark when the person didn't choose it themselves. */
-function SetValue({ byManager, className, children }: { byManager: boolean; className?: string; children: ReactNode }) {
-  return <div className={cn("flex items-center gap-1.5", className)}>{children}{byManager && <SetByManager />}</div>;
+/** One value in the table, carrying the manager mark inside when a manager set it. */
+function ValuePill({ byManager, tone, title, children }: { byManager: boolean; tone?: PillTone; title?: string; children: ReactNode }) {
+  // the title sits on the text, so hovering the mark shows only the mark's own tooltip
+  return <Pill tone={tone} className="inline-flex items-center gap-1"><span title={title}>{children}</span>{byManager && <SetByManager />}</Pill>;
+}
+
+/**
+ * Which of a list's values to mark: none unless a manager set the list; then those the person didn't prefer, or all of
+ * them when the manager only took some away.
+ */
+function marked<T>(set: T[] | null | undefined, own: T[] | null): (value: T) => boolean {
+  if (!set) return () => false;
+  const added = set.filter((v) => !own?.includes(v));
+  return (v) => added.length === 0 || added.includes(v);
 }
 
 export default function Employees() {
@@ -101,6 +112,8 @@ export default function Employees() {
             const { shift: shiftId, days, locations: placeIds } = effectivePrefs(u, d);
             const shiftIndex = shiftTypes.findIndex((t) => t.id === shiftId);
             const shift = shiftTypes[shiftIndex];
+            const dayMarked = marked(d?.days, u.preferred_days);
+            const placeMarked = marked(d?.location_ids, u.preferred_location_ids);
             return (
             <tr key={u.id}>
               <Th scope="row">
@@ -109,9 +122,9 @@ export default function Employees() {
                   {u.name}
                 </span>
               </Th><Td>{u.email}</Td><Td>{u.role}</Td>
-              <Td>{shift ? <SetValue byManager={d?.shift != null}><Pill tone={SHIFT_TONES[shiftIndex % 3]} title={shiftHours(shift)}>{shift.name}</Pill></SetValue> : "—"}</Td>
-              <Td>{days ? <SetValue byManager={d?.days != null} className="max-w-[260px] flex-wrap">{days.map((day) => <Pill key={day}>{DAY_NAMES[day]}</Pill>)}</SetValue> : "—"}</Td>
-              <Td>{placeIds ? <SetValue byManager={d?.location_ids != null} className="max-w-[150px] flex-wrap">{placeIds.map((id) => <Pill key={id}>{locationName(id)}</Pill>)}</SetValue> : "—"}</Td>
+              <Td>{shift ? <ValuePill byManager={d?.shift != null} tone={SHIFT_TONES[shiftIndex % 3]} title={shiftHours(shift)}>{shift.name}</ValuePill> : "—"}</Td>
+              <Td>{days ? <div className="flex max-w-[300px] flex-wrap gap-1.5">{days.map((day) => <ValuePill key={day} byManager={dayMarked(day)}>{DAY_NAMES[day]}</ValuePill>)}</div> : "—"}</Td>
+              <Td>{placeIds ? <div className="flex max-w-[180px] flex-wrap gap-1.5">{placeIds.map((id) => <ValuePill key={id} byManager={placeMarked(id)}>{locationName(id)}</ValuePill>)}</div> : "—"}</Td>
               <Td>
                 <RowActions>
                   {u.role === "employee" && <EditDefaultsDialog user={u} defaults={d} shiftTypes={shiftTypes} />}
