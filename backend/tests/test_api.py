@@ -82,11 +82,14 @@ def test_preferences(client, manager, employee):
     assert r.status_code == 200
     assert r.json()["preferred_shift"] == 2 and r.json()["preferred_days"] == [0, 1, 2, 3, 4]
     assert client.get("/auth/me", headers=employee).json()["preferred_shift"] == 2
-    # validation: shift 1|2 only, exactly 5 distinct days in 0..6
+    # validation: shift 1|2 only, distinct days in 0..6
     assert client.put("/users/2/preferences", json={**ok, "shift": 3}, headers=employee).status_code == 422
-    assert client.put("/users/2/preferences", json={**ok, "days": [0, 1, 2, 3]}, headers=employee).status_code == 422
     assert client.put("/users/2/preferences", json={**ok, "days": [0, 0, 1, 2, 3]}, headers=employee).status_code == 422
     assert client.put("/users/2/preferences", json={**ok, "days": [0, 1, 2, 3, 7]}, headers=employee).status_code == 422
+    # any number of days, none meaning "not set"
+    for days, stored in (([5], [5]), ([6, 5, 4, 3, 2, 1, 0], [0, 1, 2, 3, 4, 5, 6]), ([], None)):
+        r = client.put("/users/2/preferences", json={**ok, "days": days}, headers=employee)
+        assert r.status_code == 200 and r.json()["preferred_days"] == stored, days
     # employees can't edit others; managers can
     assert client.put("/users/1/preferences", json=ok, headers=employee).status_code == 403
     assert client.put("/users/2/preferences", json={"shift": 1, "days": [2, 3, 4, 5, 6]}, headers=manager).status_code == 200
@@ -105,15 +108,26 @@ def test_locations_and_location_preference(client, manager, employee):
     base = {"shift": 1, "days": [0, 1, 2, 3, 4]}
     # location is optional
     r = client.put("/users/2/preferences", json=base, headers=employee)
-    assert r.status_code == 200 and r.json()["preferred_location_id"] is None
-    r = client.put("/users/2/preferences", json={**base, "location_id": lid}, headers=employee)
-    assert r.json()["preferred_location_id"] == lid
-    assert client.put("/users/2/preferences", json={**base, "location_id": 999}, headers=employee).status_code == 422
+    assert r.status_code == 200 and r.json()["preferred_location_ids"] is None
+    r = client.put("/users/2/preferences", json={**base, "location_ids": [lid]}, headers=employee)
+    assert r.json()["preferred_location_ids"] == [lid]
+    assert client.put("/users/2/preferences", json={**base, "location_ids": [999]}, headers=employee).status_code == 422
+
+    # any number of locations; repeats are dropped
+    other = client.post("/locations", json={"name": "Dock"}, headers=manager).json()["id"]
+    r = client.put("/users/2/preferences", json={**base, "location_ids": [other, lid, other]}, headers=employee)
+    assert r.json()["preferred_location_ids"] == [other, lid]
+    # a location filter matches any of them
+    for wanted in (lid, other):
+        found = client.get("/users/search", params={"location": str(wanted)}, headers=manager).json()["items"]
+        assert [u["id"] for u in found] == [2]
+    assert client.delete(f"/locations/{other}", headers=manager).status_code == 204
+    assert client.get("/auth/me", headers=employee).json()["preferred_location_ids"] == [lid]
 
     # deleting a location clears it from users' preferences
     assert client.delete(f"/locations/{lid}", headers=employee).status_code == 403
     assert client.delete(f"/locations/{lid}", headers=manager).status_code == 204
-    assert client.get("/auth/me", headers=employee).json()["preferred_location_id"] is None
+    assert client.get("/auth/me", headers=employee).json()["preferred_location_ids"] is None
     assert client.delete(f"/locations/{lid}", headers=manager).status_code == 404
 
 
@@ -333,11 +347,11 @@ def test_end_after_start_check_constraint():
 
 
 def test_manager_default_preferences_are_manager_only(client, manager, employee):
-    body = {"shift": 2, "days": [4, 3, 2, 1, 0], "location_id": None}
+    body = {"shift": 2, "days": [4, 3, 2, 1, 0], "location_ids": None}
     assert client.put("/users/2/defaults", json=body, headers=employee).status_code == 403
     assert client.get("/users/defaults", headers=employee).status_code == 403
     r = client.put("/users/2/defaults", json=body, headers=manager)
-    assert r.json() == {"user_id": 2, "shift": 2, "days": [0, 1, 2, 3, 4], "location_id": None}
+    assert r.json() == {"user_id": 2, "shift": 2, "days": [0, 1, 2, 3, 4], "location_ids": None}
     # nothing about them reaches the employee, or the ordinary user objects
     for url in ("/auth/me", "/users"):
         assert "default" not in client.get(url, headers=employee).text
@@ -348,29 +362,46 @@ def test_manager_defaults_validate_and_clear(client, manager):
     def put(**body):
         return client.put("/users/2/defaults", json=body, headers=manager)
 
-    assert put(days=[0, 1]).status_code == 422
+    assert put(days=[0, 0]).status_code == 422
+    assert put(days=[1, 0]).json()["days"] == [0, 1]
     assert put(shift=3).status_code == 422
-    assert put(location_id=999).status_code == 422
+    assert put(location_ids=[999]).status_code == 422
     assert client.put("/users/999/defaults", json={}, headers=manager).status_code == 404
     loc = client.post("/locations", json={"name": "Dock"}, headers=manager).json()["id"]
-    assert put(shift=1, location_id=loc).json()["location_id"] == loc
+    assert put(shift=1, location_ids=[loc]).json()["location_ids"] == [loc]
     assert client.delete(f"/locations/{loc}", headers=manager).status_code == 204
     mine = next(d for d in client.get("/users/defaults", headers=manager).json() if d["user_id"] == 2)
-    assert mine == {"user_id": 2, "shift": 1, "days": None, "location_id": None}
-    assert put().json() == {"user_id": 2, "shift": None, "days": None, "location_id": None}
+    assert mine == {"user_id": 2, "shift": 1, "days": None, "location_ids": None}
+    assert put().json() == {"user_id": 2, "shift": None, "days": None, "location_ids": None}
 
 
-def test_auto_schedule_uses_defaults_only_without_own_preferences(client, manager):
+def test_auto_schedule_prefers_what_the_manager_set(client, manager):
     for user_id in (2, 3):
-        client.put(f"/users/{user_id}/defaults", json={"shift": 2, "days": [0, 1, 2, 3, 4]}, headers=manager)
-    client.put("/users/3/preferences", json={"shift": 1, "days": [2, 3, 4, 5, 6]}, headers=manager)
+        client.put(f"/users/{user_id}/preferences", json={"shift": 1, "days": [2, 3, 4, 5, 6]}, headers=manager)
+    client.put("/users/3/defaults", json={"shift": 2, "days": [0, 1, 2, 3, 4]}, headers=manager)
     r = client.post("/shifts/auto-schedule", json={"week_start": "2030-01-07T00:00:00Z", "mode": "preferences"}, headers=manager)
     made = {}
     for s in r.json()["created"]:
         made.setdefault(s["employee_id"], []).append((s["start"][8:10], s["start"][11:13]))
-    assert sorted(made[2]) == [(d, "14") for d in ("07", "08", "09", "10", "11")]  # the manager's defaults
-    assert sorted(made[3]) == [(d, "06") for d in ("09", "10", "11", "12", "13")]  # their own choice wins
+    assert sorted(made[2]) == [(d, "06") for d in ("09", "10", "11", "12", "13")]  # their own choice
+    assert sorted(made[3]) == [(d, "14") for d in ("07", "08", "09", "10", "11")]  # the manager's
 
+
+def test_only_what_differs_from_own_preferences_is_stored(client, manager):
+    lids = [client.post("/locations", json={"name": n}, headers=manager).json()["id"] for n in ("A", "B")]
+    client.put("/users/2/preferences", json={"shift": 1, "days": [0, 1], "location_ids": lids}, headers=manager)
+
+    def put(**body):
+        return client.put("/users/2/defaults", json=body, headers=manager).json()
+
+    same = put(shift=1, days=[1, 0], location_ids=lids[::-1])
+    assert (same["shift"], same["days"], same["location_ids"]) == (None, None, None)
+    changed = put(shift=1, days=[0, 5], location_ids=lids[:1])
+    assert (changed["shift"], changed["days"], changed["location_ids"]) == (None, [0, 5], lids[:1])
+    # the filters follow what the manager set
+    found = client.get("/users/search", params={"days": "sat", "location": str(lids[1])}, headers=manager).json()
+    assert found["total"] == 0
+    assert client.get("/users/search", params={"days": "sat"}, headers=manager).json()["total"] == 1
 
 def test_only_managers_change_shift_types(client, manager, employee):
     body = {"name": "Night", "start_time": "22:00", "end_time": "06:00"}
@@ -430,9 +461,9 @@ def _people(client, manager):
         r = client.post("/users", json={"name": name, "email": email, "password": "password1", "role": "employee"}, headers=manager)
         assert r.status_code == 201, r.text
         ids[name] = r.json()["id"]
-    own = {"shift": 1, "days": [0, 1, 2, 3, 4], "location_id": None}
+    own = {"shift": 1, "days": [0, 1, 2, 3, 4], "location_ids": None}
     assert client.put(f"/users/{ids['Ann Lee']}/preferences", json=own, headers=manager).status_code == 200
-    fallback = {"shift": 2, "days": [2, 3, 4, 5, 6], "location_id": None}
+    fallback = {"shift": 2, "days": [2, 3, 4, 5, 6], "location_ids": None}
     assert client.put(f"/users/{ids['Bob 100%']}/defaults", json=fallback, headers=manager).status_code == 200
     return ids
 
@@ -453,7 +484,7 @@ def test_user_search_without_filters_pages_everyone_with_defaults(client, manage
     assert (body["total"], body["page"], body["pages"], body["page_size"]) == (6, 1, 1, 10)
     assert [u["name"] for u in body["items"]] == sorted(u["name"] for u in body["items"])
     bob = next(u for u in body["items"] if u["id"] == ids["Bob 100%"])
-    assert bob["defaults"] == {"user_id": bob["id"], "shift": 2, "days": [2, 3, 4, 5, 6], "location_id": None}
+    assert bob["defaults"] == {"user_id": bob["id"], "shift": 2, "days": [2, 3, 4, 5, 6], "location_ids": None}
     assert "hashed_password" not in search(client, manager).text
 
 
@@ -478,7 +509,7 @@ def test_user_search_shift_uses_own_preference_then_default(client, manager):
     assert search(client, manager, shift="-1").status_code == 422
 
 
-def test_user_search_days_must_include_every_selected_day_and_use_defaults_as_fallback(client, manager):
+def test_user_search_days_must_include_every_selected_day_of_the_effective_days(client, manager):
     ids = _people(client, manager)
     got = lambda days: {u["id"] for u in search(client, manager, days=days).json()["items"]}  # noqa: E731
     assert got("mon") == {ids["Ann Lee"]}
@@ -638,7 +669,7 @@ def test_schedule_rows_take_the_employee_list_filters(client, manager, employee)
     def add(name, shift, days, location=None):
         account = {"email": f"{name}@example.com", "name": name, "password": "password123"}
         uid = client.post("/users", json=account, headers=manager).json()["id"]
-        defaults = {"shift": shift, "days": days, "location_id": location}
+        defaults = {"shift": shift, "days": days, "location_ids": [location] if location else None}
         assert client.put(f"/users/{uid}/defaults", json=defaults, headers=manager).status_code == 200
 
     add("zed", 1, [0, 1, 2, 3, 4], airport)

@@ -34,12 +34,12 @@ The manager credentials follow `SEED_MANAGER_EMAIL` / `SEED_MANAGER_PASSWORD` in
 
 ## Roles
 - **Manager**: manage people, shifts and locations, create/edit/delete shifts in the weekly grid, and auto-schedule a week.
-- **Employee**: read-only view of their own *published* shifts, plus their own scheduling preferences (preferred shift, 5 working days, optional location).
+- **Employee**: read-only view of their own *published* shifts, plus their own scheduling preferences (preferred shift, any number of working days and locations).
 - Anyone can sign up from the landing page; self-registered accounts are always employees.
 - Everyone can change their display name and password under **Account**. Changing a password signs the account out on every other device (a manager resetting someone's password does the same).
 
 ## Default preferences
-On the **Employees** page, **Edit** sets a person's default shift, working days and location. Only managers can see them. They apply while the employee hasn't chosen their own (the table marks such values "(default)"), and auto-schedule uses them.
+On the **Employees** page, **Edit** sets a person's shift, working days and locations. What a manager sets wins over the person's own preferences and is what auto-schedule uses; **Reset to preferred** hands the choice back. Only managers can see these changes (the table marks them with a manager icon).
 
 ## Settings
 The **Settings** tab (managers) adds, edits and deletes **shifts** (name, start and end; an earlier end means the next day) and **locations**. Changing or deleting a shift never alters what is already on the calendar; deleting one clears it from people's preferences.

@@ -26,7 +26,7 @@ class UserOut(BaseModel):
     is_active: bool
     preferred_shift: int | None = None
     preferred_days: list[int] | None = None
-    preferred_location_id: int | None = None
+    preferred_location_ids: list[int] | None = None
 
 
 class UserCreate(BaseModel):
@@ -61,31 +61,38 @@ class LocationOut(BaseModel):
     name: str
 
 
-def _five_days(v: list[int]) -> list[int]:
-    if len(v) != 5 or len(set(v)) != 5:
-        raise ValueError("choose exactly 5 different days")
+def _weekdays(v: list[int] | None) -> list[int] | None:
+    """Any number of different weekdays; none at all means "not set"."""
+    if not v:
+        return None
+    if len(set(v)) != len(v):
+        raise ValueError("days must be different")
     if any(d < 0 or d > 6 for d in v):
         raise ValueError("days must be between 0 (Monday) and 6 (Sunday)")
     return sorted(v)
 
 
-class DefaultsIn(BaseModel):
-    """Manager-set defaults. Each field is optional; null clears it."""
-    shift: int | None = Field(default=None, description="id of a configured shift")
-    days: list[int] | None = Field(default=None, description="Exactly 5 distinct weekdays, Monday=0 .. Sunday=6")
-    location_id: int | None = None
+def _ids(v: list[int] | None) -> list[int] | None:
+    """Ids without repeats, in the order given; none at all means "not set"."""
+    return list(dict.fromkeys(v)) if v else None
 
-    @field_validator("days")
-    @classmethod
-    def check_days(cls, v: list[int] | None) -> list[int] | None:
-        return None if v is None else _five_days(v)
+
+Weekdays = Annotated[list[int] | None, AfterValidator(_weekdays)]
+LocationIds = Annotated[list[int] | None, AfterValidator(_ids)]
+
+
+class DefaultsIn(BaseModel):
+    """Manager-set defaults. Each field is optional; null (or an empty list) clears it."""
+    shift: int | None = Field(default=None, description="id of a configured shift")
+    days: Weekdays = Field(default=None, description="Distinct weekdays, Monday=0 .. Sunday=6")
+    location_ids: LocationIds = Field(default=None, description="ids of configured locations")
 
 
 class DefaultsOut(BaseModel):
     user_id: int
     shift: int | None
     days: list[int] | None
-    location_id: int | None
+    location_ids: list[int] | None
 
 
 class EmployeeRow(UserOut):
@@ -142,13 +149,8 @@ class ShiftTypeOut(BaseModel):
 
 class PreferencesIn(BaseModel):
     shift: int = Field(description="id of a configured shift")
-    days: list[int] = Field(description="Exactly 5 distinct weekdays, Monday=0 .. Sunday=6")
-    location_id: int | None = Field(default=None, description="Optional; id of a configured location")
-
-    @field_validator("days")
-    @classmethod
-    def check_days(cls, v: list[int]) -> list[int]:
-        return _five_days(v)
+    days: Weekdays = Field(default=None, description="Distinct weekdays, Monday=0 .. Sunday=6")
+    location_ids: LocationIds = Field(default=None, description="ids of configured locations")
 
 
 class UserUpdate(BaseModel):

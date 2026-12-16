@@ -51,27 +51,35 @@ LOCATION_QUERY = Query(None, description='A location id, or "none" for people wi
 def _filters(db: Session, q: str, shift: str | None, days: str | None, location: str | None) -> list:
     """SQL conditions on User for the list filters.
 
-    Shift, days and location are matched against what auto-schedule uses: the person's own preference, otherwise the manager's
-    default. Days live in a JSON column, so they are matched in Python (only ids and day lists are loaded).
+    Shift, days and location are matched against what auto-schedule uses: what a manager set, otherwise the person's own
+    preference. Days and locations live in JSON columns, so they are matched in Python (only ids and those lists are loaded).
+    A location filter matches anyone who has it among their locations.
     """
-    choices = (
-        (func.coalesce(User.preferred_shift, User.default_shift), _parse_choice(shift, "shift")),
-        (func.coalesce(User.preferred_location_id, User.default_location_id), _parse_choice(location, "location")),
-    )
+    wanted_location = _parse_choice(location, "location")
+    wanted_shift = _parse_choice(shift, "shift")
     wanted_days = _parse_days(days)
     where = []
     needle = q.strip()
     if needle:
         like = "%" + needle.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         where.append(or_(User.name.ilike(like, escape="\\"), User.email.ilike(like, escape="\\")))
-    for effective, wanted in choices:
-        if wanted == "none":
-            where.append(effective.is_(None))
-        elif wanted is not None:
-            where.append(effective == wanted)
-    if wanted_days:
-        rows = db.execute(select(User.id, User.preferred_days, User.default_days).where(*where)).all()
-        ids = [r.id for r in rows if wanted_days <= set(r.preferred_days if r.preferred_days is not None else (r.default_days or []))]
+    effective_shift = func.coalesce(User.default_shift, User.preferred_shift)
+    if wanted_shift == "none":
+        where.append(effective_shift.is_(None))
+    elif wanted_shift is not None:
+        where.append(effective_shift == wanted_shift)
+    if wanted_days or wanted_location is not None:
+        columns = (User.id, User.preferred_days, User.default_days, User.preferred_location_ids, User.default_location_ids)
+        ids = []
+        for r in db.execute(select(*columns).where(*where)):
+            person_days = set(r.default_days or r.preferred_days or [])
+            places = r.default_location_ids or r.preferred_location_ids or []
+            if wanted_location == "none" and places:
+                continue
+            if isinstance(wanted_location, int) and wanted_location not in places:
+                continue
+            if wanted_days <= person_days:
+                ids.append(r.id)
         where.append(User.id.in_(ids))
     return where
 
@@ -201,15 +209,15 @@ def create_user(data: UserCreate, db: Session = Depends(get_db)):
     return user
 
 
-def _check_choices(db: Session, shift: int | None, location_id: int | None) -> None:
+def _check_choices(db: Session, shift: int | None, location_ids: list[int] | None) -> None:
     if shift is not None and not db.get(ShiftType, shift):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Unknown shift")
-    if location_id is not None and not db.get(Location, location_id):
+    if location_ids and db.scalar(select(func.count()).select_from(Location).where(Location.id.in_(location_ids))) != len(location_ids):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Unknown location")
 
 
 def _defaults(user: User) -> DefaultsOut:
-    return DefaultsOut(user_id=user.id, shift=user.default_shift, days=user.default_days, location_id=user.default_location_id)
+    return DefaultsOut(user_id=user.id, shift=user.default_shift, days=user.default_days, location_ids=user.default_location_ids)
 
 
 @router.get("/defaults", response_model=list[DefaultsOut], dependencies=[Depends(require_manager)])
@@ -222,10 +230,12 @@ def set_defaults(user_id: int, data: DefaultsIn, db: Session = Depends(get_db)):
     user = db.get(User, user_id)
     if not user:
         raise HTTPException(404, "User not found")
-    _check_choices(db, data.shift, data.location_id)
-    user.default_shift = data.shift
-    user.default_days = data.days
-    user.default_location_id = data.location_id
+    _check_choices(db, data.shift, data.location_ids)
+    # Only real differences are stored, so anything matching the person's own choice keeps following it.
+    user.default_shift = None if data.shift == user.preferred_shift else data.shift
+    user.default_days = None if data.days == user.preferred_days else data.days
+    same_places = set(data.location_ids or []) == set(user.preferred_location_ids or [])
+    user.default_location_ids = None if same_places else data.location_ids
     db.commit()
     return _defaults(user)
 
@@ -238,8 +248,8 @@ def set_preferences(user_id: int, data: PreferencesIn, db: Session = Depends(get
     user = db.get(User, user_id)
     if not user:
         raise HTTPException(404, "User not found")
-    _check_choices(db, data.shift, data.location_id)
-    user.preferred_location_id = data.location_id
+    _check_choices(db, data.shift, data.location_ids)
+    user.preferred_location_ids = data.location_ids
     user.preferred_shift = data.shift
     user.preferred_days = data.days
     db.commit()

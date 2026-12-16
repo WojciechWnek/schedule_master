@@ -7,12 +7,15 @@ export const LIMITS = [10, 30, "all"] as const;
 export type Limit = (typeof LIMITS)[number];
 export const DEFAULT_LIMIT: Limit = 10;
 
-/** What auto-schedule would use for a person: their own preference, otherwise the manager's default. */
+/** Whether two lists of days or ids hold the same ones, in any order. */
+export const sameChoices = (a: number[], b: number[]) => a.length === b.length && a.every((x) => b.includes(x));
+
+/** What auto-schedule would use for a person: what a manager set, otherwise their own preference. */
 export function effectivePrefs(u: User, d?: Defaults) {
   return {
-    shift: u.preferred_shift ?? d?.shift ?? null,
-    days: u.preferred_days ?? d?.days ?? null,
-    location: u.preferred_location_id ?? d?.location_id ?? null,
+    shift: d?.shift ?? u.preferred_shift ?? null,
+    days: d?.days ?? u.preferred_days ?? null,
+    locations: d?.location_ids ?? u.preferred_location_ids ?? null,
   };
 }
 

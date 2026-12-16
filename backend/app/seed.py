@@ -63,7 +63,7 @@ def main() -> None:
                 db.add(User(email=email, name=name,
                             hashed_password=hash_password(DEMO_PASSWORD), role=Role.employee,
                             default_shift=shifts[nth - 1].id if nth and nth <= len(shifts) else None,
-                            default_days=days, default_location_id=location_ids.get(location)))
+                            default_days=days, default_location_ids=[location_ids[location]] if location in location_ids else None))
                 print(f"Seeded employee {email}")
         db.commit()
 

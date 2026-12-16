@@ -61,7 +61,7 @@ def auto_schedule(db: Session, week_start: datetime, mode: ScheduleMode, manager
         roster.add(emp.id, start, end)  # later overlap/hour/coverage checks see it
         created.append(shift)
 
-    # Phase 1 (both modes): each person's preferred shift on each preferred day, falling back to the manager's defaults.
+    # Phase 1 (both modes): each person's shift on each of their days: what a manager set, else their own preference.
     for emp in employees:
         shift_no, days = emp.effective_shift, emp.effective_days
         if shift_no not in by_id or not days:

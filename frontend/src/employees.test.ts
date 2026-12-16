@@ -3,12 +3,12 @@ import type { Defaults, User } from "./api";
 import { NO_FILTERS, activeFilterCount, effectivePrefs, parseFilters, parseLimit, parsePage, toQuery } from "./employees";
 
 const user = (id: number, name: string, over: Partial<User> = {}): User =>
-  ({ id, name, email: `${name.toLowerCase()}@example.com`, role: "employee", is_active: true, preferred_shift: null, preferred_days: null, preferred_location_id: null, ...over });
+  ({ id, name, email: `${name.toLowerCase()}@example.com`, role: "employee", is_active: true, preferred_shift: null, preferred_days: null, preferred_location_ids: null, ...over });
 
 describe("effectivePrefs", () => {
-  it("uses the manager default only where the person has no preference", () => {
-    const d: Defaults = { user_id: 1, shift: 2, days: [0, 1], location_id: 5 };
-    expect(effectivePrefs(user(1, "A", { preferred_shift: 1 }), d)).toEqual({ shift: 1, days: [0, 1], location: 5 });
+  it("uses what the manager set, and the person's own choice elsewhere", () => {
+    const d: Defaults = { user_id: 1, shift: 2, days: null, location_ids: [5, 6] };
+    expect(effectivePrefs(user(1, "A", { preferred_shift: 1, preferred_days: [3] }), d)).toEqual({ shift: 2, days: [3], locations: [5, 6] });
   });
 });
 

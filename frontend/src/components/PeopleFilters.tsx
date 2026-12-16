@@ -45,7 +45,7 @@ export default function PeopleFilters({ filters, onChange }: { filters: Employee
         <ChoiceFilter label="Set shift" value={filters.shift} items={shiftTypes} allLabel="All shifts" noneLabel="No shift set"
                       onChange={(shift) => onChange({ shift })} />
         <Fieldset legend="Set days (all of)"><DayPicker small value={filters.days} onChange={(days) => onChange({ days })} /></Fieldset>
-        <ChoiceFilter label="Set location" value={filters.location} items={locations} allLabel="All locations" noneLabel="No location set"
+        <ChoiceFilter label="Set locations" value={filters.location} items={locations} allLabel="All locations" noneLabel="No location set"
                       onChange={(location) => onChange({ location })} />
       </FiltersMenu>
     </div>

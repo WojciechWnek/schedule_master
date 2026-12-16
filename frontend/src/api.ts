@@ -4,9 +4,9 @@ import { EmployeeFilters, Limit, toQuery } from "./employees";
 const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
 export type Role = "manager" | "employee";
-export interface User { id: number; email: string; name: string; role: Role; is_active: boolean; preferred_shift: number | null; preferred_days: number[] | null; preferred_location_id: number | null }
+export interface User { id: number; email: string; name: string; role: Role; is_active: boolean; preferred_shift: number | null; preferred_days: number[] | null; preferred_location_ids: number[] | null }
 /** Manager-only default preferences of one user (edited on the Employees page). */
-export interface Defaults { user_id: number; shift: number | null; days: number[] | null; location_id: number | null }
+export interface Defaults { user_id: number; shift: number | null; days: number[] | null; location_ids: number[] | null }
 /** One row of the manager's Employees list: the user plus their manager-only defaults. */
 export interface EmployeeRow extends User { defaults: Defaults }
 export interface EmployeePage { items: EmployeeRow[]; total: number; page: number; pages: number; page_size: number }
@@ -101,7 +101,7 @@ export const api = {
     request<User>("/users", { method: "POST", body: JSON.stringify(u) }),
   updateUser: (id: number, u: Partial<{ name: string; password: string; role: Role; is_active: boolean }>) =>
     request<User>(`/users/${id}`, { method: "PATCH", body: JSON.stringify(u) }),
-  setPreferences: (id: number, p: { shift: number; days: number[]; location_id: number | null }) =>
+  setPreferences: (id: number, p: { shift: number; days: number[]; location_ids: number[] }) =>
     request<User>(`/users/${id}/preferences`, { method: "PUT", body: JSON.stringify(p) }),
   /** The Employees list, filtered and paged by the server (see GET /users/search). */
   searchUsers: (query: string) => request<EmployeePage>(`/users/search?${query}`),

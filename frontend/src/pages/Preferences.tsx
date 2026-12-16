@@ -7,7 +7,6 @@ import DayPicker from "../components/DayPicker";
 import LocationDropdown from "../components/LocationDropdown";
 import Page from "../components/Page";
 import ShiftPicker from "../components/ShiftPicker";
-import { DAYS_REQUIRED } from "../days";
 import { useShiftTypes } from "../shiftTypes";
 import { Button } from "../components/ui/button";
 import { Heading, Note } from "../components/ui/typography";
@@ -18,11 +17,12 @@ export default function Preferences() {
   const [picked, setShift] = useState<number | null>(user?.preferred_shift ?? null);
   const shiftTypes = useShiftTypes().data ?? [];
   const shift = (shiftTypes.find((t) => t.id === picked) ?? shiftTypes[0])?.id ?? null; // the first one until they choose
-  const [days, setDays] = useState<number[]>(user?.preferred_days ?? [0, 1, 2, 3, 4]);
-  const [locationId, setLocationId] = useState<number | null>(user?.preferred_location_id ?? null);
+  // Monday to Friday is only the starting suggestion: someone who saved no days keeps none.
+  const [days, setDays] = useState<number[]>(user?.preferred_days ?? (user?.preferred_shift ? [] : [0, 1, 2, 3, 4]));
+  const [locationIds, setLocationIds] = useState<number[]>(user?.preferred_location_ids ?? []);
 
   const save = useMutation({
-    mutationFn: () => api.setPreferences(user!.id, { shift: shift!, days, location_id: locationId }),
+    mutationFn: () => api.setPreferences(user!.id, { shift: shift!, days, location_ids: locationIds }),
     onSuccess: () => { toast.success("Preferences saved."); qc.invalidateQueries({ queryKey: ["me"] }); qc.invalidateQueries({ queryKey: ["users"] }); },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -34,12 +34,12 @@ export default function Preferences() {
       <form className="grid gap-2" onSubmit={submit}>
         <Heading className="mt-6">Preferred shift</Heading>
         <ShiftPicker shiftTypes={shiftTypes} value={shift} onChange={setShift} />
-        <Heading>Preferred working days (choose {DAYS_REQUIRED})</Heading>
+        <Heading>Preferred working days</Heading>
         <DayPicker value={days} onChange={setDays} />
-        <Note aria-live="polite">{days.length} of {DAYS_REQUIRED} selected</Note>
-        <Heading>Preferred location (optional)</Heading>
-        <LocationDropdown className="max-w-[320px]" aria-label="Preferred location" emptyLabel="No preference" value={locationId} onChange={setLocationId} />
-        <div><Button disabled={shift === null || days.length !== DAYS_REQUIRED || save.isPending}>Save preferences</Button></div>
+        <Note aria-live="polite">{days.length} selected</Note>
+        <Heading>Preferred locations (optional)</Heading>
+        <LocationDropdown className="max-w-[320px]" aria-label="Preferred locations" emptyLabel="No preference" value={locationIds} onChange={setLocationIds} />
+        <div><Button disabled={shift === null || save.isPending}>Save preferences</Button></div>
       </form>
     </Page>
   );

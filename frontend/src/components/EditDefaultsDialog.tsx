@@ -1,51 +1,78 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { RotateCcw } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { api, Defaults, ShiftType, User } from "../api";
-import { DAYS_REQUIRED } from "../days";
+import { effectivePrefs, sameChoices } from "../employees";
+import { useLocations } from "../locations";
 import DayPicker from "./DayPicker";
 import EditButton from "./EditButton";
 import { Fieldset } from "./Field";
 import FormDialog from "./FormDialog";
 import LocationDropdown from "./LocationDropdown";
 import ShiftPicker from "./ShiftPicker";
+import SourceMark from "./SourceMark";
+import { Button } from "./ui/button";
 import { Label } from "./ui/label";
 
 interface Props { user: User; defaults: Defaults | undefined; shiftTypes: ShiftType[] }
 
-/** "Edit" button opening the manager-only default preferences of one employee. */
+/** "Edit" button opening one employee's shift, days and locations, where a manager can override their own choice. */
 export default function EditDefaultsDialog({ user, defaults, shiftTypes }: Props) {
   const qc = useQueryClient();
+  const { data: locations = [] } = useLocations();
   const [shift, setShift] = useState<number | null>(null);
   const [days, setDays] = useState<number[]>([]);
-  const [locationId, setLocationId] = useState<number | null>(null);
+  const [locationIds, setLocationIds] = useState<number[]>([]);
   const save = useMutation({
-    mutationFn: () => api.setDefaults(user.id, { shift, days: days.length ? days : null, location_id: locationId }),
+    mutationFn: () => api.setDefaults(user.id, { shift, days: days.length ? days : null, location_ids: locationIds }),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ["users"] });
-      toast.success(`Saved defaults for ${user.name}.`);
+      toast.success(`Saved ${user.name}'s settings.`);
     },
     onError: (e: Error) => toast.error(e.message),
   });
-  const reset = () => { setShift(defaults?.shift ?? null); setDays(defaults?.days ?? []); setLocationId(defaults?.location_id ?? null); };
-  const daysOk = days.length === 0 || days.length === DAYS_REQUIRED;
+
+  const ownDays = user.preferred_days ?? [];
+  const ownPlaces = user.preferred_location_ids ?? [];
+  const fill = (d?: Defaults) => {
+    const now = effectivePrefs(user, d);
+    setShift(now.shift);
+    setDays(now.days ?? []);
+    setLocationIds(now.locations ?? []);
+  };
+  const isOwn = shift === user.preferred_shift && sameChoices(days, ownDays) && sameChoices(locationIds, ownPlaces);
+
+  // A person icon on what they prefer (chosen or not), a manager icon on what is chosen beyond that.
+  const mark = (preferred: boolean, chosen: boolean) =>
+    preferred ? <SourceMark source="preferred" label={`preferred by ${user.name}`} />
+      : chosen ? <SourceMark source="manager" label="set by a manager" /> : null;
+  const ownPlaceNames = locations.filter((l) => ownPlaces.includes(l.id)).map((l) => l.name).join(", ");
 
   return (
     <FormDialog
-      // disabled until the saved defaults have loaded, so saving can't wipe them with an empty form
-      trigger={<EditButton tooltip="Edit default preferences" label={`Edit ${user.name}`} disabled={!defaults} />}
-      title={`Default preferences for ${user.name}`}
-      description={<>
-        Only managers can see these. Auto-schedule uses them when {user.name} hasn't chosen their own.
-        {(user.preferred_shift || user.preferred_days) && ` ${user.name} has chosen their own preferences, which come first.`}
-      </>}
-      scroll onOpen={reset} onSubmit={() => save.mutateAsync()} disabled={!daysOk}>
-      <Fieldset legend="Shift"><ShiftPicker small emptyLabel="Not set" shiftTypes={shiftTypes} value={shift} onChange={setShift} /></Fieldset>
-      <Fieldset legend={`Working days (choose ${DAYS_REQUIRED}, or none)`}>
-        <DayPicker small value={days} onChange={setDays} />
-        <p className={daysOk ? "text-sm text-muted-foreground" : "text-sm font-medium text-destructive"} aria-live="polite">{days.length} of {DAYS_REQUIRED} selected</p>
+      // disabled until the saved settings have loaded, so saving can't wipe them with an empty form
+      trigger={<EditButton tooltip="Edit shift, days and locations" label={`Edit ${user.name}`} disabled={!defaults} />}
+      title={`Shift, days and locations for ${user.name}`}
+      description={`What you set here wins over ${user.name}'s own preferences. Anything left empty uses theirs. Only managers can see your changes.`}
+      className="sm:max-w-xl" scroll onOpen={() => fill(defaults)} onSubmit={() => save.mutateAsync()}
+      start={<Button type="button" variant="outline" disabled={isOwn} onClick={() => fill()}><RotateCcw aria-hidden="true" />Reset to preferred</Button>}>
+      <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5"><SourceMark source="preferred" label="icon" />Preferred by {user.name}</span>
+        <span className="inline-flex items-center gap-1.5"><SourceMark source="manager" label="icon" />Set by a manager</span>
+      </p>
+      <Fieldset legend="Shift">
+        <ShiftPicker small emptyLabel={user.preferred_shift ? undefined : "Not set"} shiftTypes={shiftTypes} value={shift} onChange={setShift}
+                     markOf={(id) => mark(id === user.preferred_shift, id === shift)} />
       </Fieldset>
-      <Label>Location<LocationDropdown emptyLabel="Not set" value={locationId} onChange={setLocationId} /></Label>
+      <Fieldset legend="Working days">
+        <DayPicker small value={days} onChange={setDays} markOf={(d) => mark(ownDays.includes(d), days.includes(d))} />
+      </Fieldset>
+      <Label>Locations
+        <LocationDropdown emptyLabel="Not set" value={locationIds} onChange={setLocationIds}
+                          markOf={(id) => mark(ownPlaces.includes(id), locationIds.includes(id))} />
+      </Label>
+      <p className="text-sm text-muted-foreground">{user.name} prefers: {ownPlaceNames || "no location"}</p>
     </FormDialog>
   );
 }

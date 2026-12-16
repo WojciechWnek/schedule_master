@@ -29,8 +29,8 @@ import { Loading, Note } from "../components/ui/typography";
 const SHIFT_TONES: PillTone[] = ["light", "dark", "orange"];
 
 /** A table cell's value, followed by the manager mark when the person didn't choose it themselves. */
-function SetValue({ byManager, children }: { byManager: boolean; children: ReactNode }) {
-  return <div className="flex items-center gap-1.5">{children}{byManager && <SetByManager />}</div>;
+function SetValue({ byManager, className, children }: { byManager: boolean; className?: string; children: ReactNode }) {
+  return <div className={cn("flex items-center gap-1.5", className)}>{children}{byManager && <SetByManager />}</div>;
 }
 
 export default function Employees() {
@@ -93,12 +93,12 @@ export default function Employees() {
       {usersQ.isPending && <Loading />}
       <PeopleFilters filters={filters} onChange={change} />
       <Table wrapClassName={usersQ.isPlaceholderData ? "opacity-55 transition-opacity" : undefined}>
-        <thead><tr><Th>Name</Th><Th>Email</Th><Th>Role</Th><Th>Set shift</Th><Th>Set days</Th><Th>Set location</Th><Th /></tr></thead>
+        <thead><tr><Th>Name</Th><Th>Email</Th><Th>Role</Th><Th>Set shift</Th><Th>Set days</Th><Th>Set locations</Th><Th /></tr></thead>
         <tbody>
           {rows.map((u) => {
-            // What auto-schedule would use: their own choice, otherwise what a manager set (marked as such).
+            // What auto-schedule would use: what a manager set (marked as such), otherwise their own choice.
             const d = u.defaults;
-            const { shift: shiftId, days, location } = effectivePrefs(u, d);
+            const { shift: shiftId, days, locations: placeIds } = effectivePrefs(u, d);
             const shiftIndex = shiftTypes.findIndex((t) => t.id === shiftId);
             const shift = shiftTypes[shiftIndex];
             return (
@@ -109,9 +109,9 @@ export default function Employees() {
                   {u.name}
                 </span>
               </Th><Td>{u.email}</Td><Td>{u.role}</Td>
-              <Td>{shift ? <SetValue byManager={!u.preferred_shift}><Pill tone={SHIFT_TONES[shiftIndex % 3]} title={shiftHours(shift)}>{shift.name}</Pill></SetValue> : "—"}</Td>
-              <Td>{days ? <SetValue byManager={!u.preferred_days}>{days.map((day) => <Pill key={day}>{DAY_NAMES[day]}</Pill>)}</SetValue> : "—"}</Td>
-              <Td>{location !== null ? <SetValue byManager={!u.preferred_location_id}><Pill>{locationName(location)}</Pill></SetValue> : "—"}</Td>
+              <Td>{shift ? <SetValue byManager={d?.shift != null}><Pill tone={SHIFT_TONES[shiftIndex % 3]} title={shiftHours(shift)}>{shift.name}</Pill></SetValue> : "—"}</Td>
+              <Td>{days ? <SetValue byManager={d?.days != null} className="max-w-[260px] flex-wrap">{days.map((day) => <Pill key={day}>{DAY_NAMES[day]}</Pill>)}</SetValue> : "—"}</Td>
+              <Td>{placeIds ? <SetValue byManager={d?.location_ids != null} className="max-w-[150px] flex-wrap">{placeIds.map((id) => <Pill key={id}>{locationName(id)}</Pill>)}</SetValue> : "—"}</Td>
               <Td>
                 <RowActions>
                   {u.role === "employee" && <EditDefaultsDialog user={u} defaults={d} shiftTypes={shiftTypes} />}

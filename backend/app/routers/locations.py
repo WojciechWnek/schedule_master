@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
@@ -47,8 +47,11 @@ def delete_location(location_id: int, db: Session = Depends(get_db)):
     loc = db.get(Location, location_id)
     if not loc:
         raise HTTPException(404, "Location not found")
-    # Clear it from users explicitly (don't rely on the FK's ON DELETE SET NULL; SQLite doesn't enforce FKs).
-    db.execute(update(User).where(User.preferred_location_id == location_id).values(preferred_location_id=None))
-    db.execute(update(User).where(User.default_location_id == location_id).values(default_location_id=None))
+    # Take it off everyone's lists; being inside JSON, no foreign key can do that.
+    for user in db.scalars(select(User)):
+        for column in ("preferred_location_ids", "default_location_ids"):
+            ids = getattr(user, column)
+            if ids and location_id in ids:
+                setattr(user, column, [i for i in ids if i != location_id] or None)
     db.delete(loc)
     db.commit()
