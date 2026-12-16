@@ -5,8 +5,6 @@ const TONES = {
   light: "border-shift-edge bg-shift",
   dark: "border-ink bg-ink text-sheet",
   orange: "border-signal bg-signal-bg",
-  preferred: "border-preferred-edge bg-preferred", // the employee's own choice
-  assigned: "border-assigned-edge bg-assigned", // the manager's
 }
 
 export type PillTone = keyof typeof TONES

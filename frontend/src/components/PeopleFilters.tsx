@@ -42,10 +42,10 @@ export default function PeopleFilters({ filters, onChange }: { filters: Employee
     <div className="my-3 flex flex-wrap items-center gap-2.5" role="search" aria-label="Filter employees">
       <Input type="search" className="max-w-[420px] min-w-0 flex-[1_1_320px]" aria-label="Search by name or email" placeholder="Search name or email" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} />
       <FiltersMenu count={activeFilterCount(filters)} onReset={() => onChange({ shift: "all", days: [], location: "all" })}>
-        <ChoiceFilter label="Preferred shift" value={filters.shift} items={shiftTypes} allLabel="All shifts" noneLabel="No shift set"
+        <ChoiceFilter label="Set shift" value={filters.shift} items={shiftTypes} allLabel="All shifts" noneLabel="No shift set"
                       onChange={(shift) => onChange({ shift })} />
-        <Fieldset legend="Preferred days (all of)"><DayPicker small value={filters.days} onChange={(days) => onChange({ days })} /></Fieldset>
-        <ChoiceFilter label="Preferred location" value={filters.location} items={locations} allLabel="All locations" noneLabel="No location set"
+        <Fieldset legend="Set days (all of)"><DayPicker small value={filters.days} onChange={(days) => onChange({ days })} /></Fieldset>
+        <ChoiceFilter label="Set location" value={filters.location} items={locations} allLabel="All locations" noneLabel="No location set"
                       onChange={(location) => onChange({ location })} />
       </FiltersMenu>
     </div>
