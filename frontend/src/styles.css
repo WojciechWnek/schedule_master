@@ -24,6 +24,11 @@
   --color-signal-bg: #f8ddd3;
   --color-success: #2f9e5b;
   --color-cell-hover: #ecefe9;
+  /* where a preference comes from: the employee (green) or the manager (yellow) */
+  --color-preferred: #d3ecd6;
+  --color-preferred-edge: #6aa877;
+  --color-assigned: #fbefb5;
+  --color-assigned-edge: #c4a63c;
 
   /* the names shadcn components use */
   --color-background: var(--color-sheet);

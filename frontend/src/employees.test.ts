@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Defaults, User } from "./api";
-import { NO_FILTERS, activeFilterCount, effectivePrefs, parseFilters, parseLimit, parsePage, toQuery } from "./employees";
+import { NO_FILTERS, activeFilterCount, dayTags, effectivePrefs, locationTags, parseFilters, parseLimit, parsePage, toQuery } from "./employees";
 
 const user = (id: number, name: string, over: Partial<User> = {}): User =>
   ({ id, name, email: `${name.toLowerCase()}@example.com`, role: "employee", is_active: true, preferred_shift: null, preferred_days: null, preferred_location_id: null, ...over });
@@ -57,5 +57,19 @@ describe("limit", () => {
   });
   it("is written into the query next to the page", () => {
     expect(toQuery({ search: "ann", shift: "none", days: [0, 6], location: "all" }, 2, "all")).toBe("q=ann&shift=none&days=mon,sun&page=2&limit=all");
+  });
+});
+
+describe("where a preference comes from", () => {
+  it("marks the employee's days as theirs and the manager's other days as assigned", () => {
+    expect(dayTags([0, 2], [2, 5]).map((t) => [t.day, t.source])).toEqual([[0, "preferred"], [2, "preferred"], [5, "assigned"]]);
+    expect(dayTags(null, [1])).toEqual([{ day: 1, source: "assigned" }]);
+    expect(dayTags(null, null)).toEqual([]);
+  });
+  it("lists the manager's location only when it differs", () => {
+    expect(locationTags(1, 2)).toEqual([{ id: 1, source: "preferred" }, { id: 2, source: "assigned" }]);
+    expect(locationTags(1, 1)).toEqual([{ id: 1, source: "preferred" }]);
+    expect(locationTags(null, 3)).toEqual([{ id: 3, source: "assigned" }]);
+    expect(locationTags(null, null)).toEqual([]);
   });
 });

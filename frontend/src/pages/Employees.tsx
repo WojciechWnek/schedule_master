@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { UserCheck, UserX } from "lucide-react";
-import { useEffect } from "react";
+import { ReactNode, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { api } from "../api";
@@ -19,13 +19,19 @@ import PeopleFilters from "../components/PeopleFilters";
 import { DAY_NAMES } from "../days";
 import { useLocations } from "../locations";
 import { shiftHours, useShiftTypes } from "../shiftTypes";
-import { EmployeeFilters, Limit, activeFilterCount, effectivePrefs, parseFilters, parseLimit, parsePage, toQuery } from "../employees";
+import { EmployeeFilters, Limit, Source, activeFilterCount, dayTags, effectivePrefs, locationTags, parseFilters, parseLimit, parsePage, toQuery } from "../employees";
+import { Pill, PillTone } from "../components/ui/pill";
 import { Table, Td, Th } from "../components/ui/table";
 import { Loading, Note } from "../components/ui/typography";
 
-// Read-only value tags; the shift colours follow the order of the shift types.
-const PILL = "inline-block rounded-full border px-[7px] py-px text-[13px] whitespace-nowrap";
-const PILL_SHIFT = ["border-shift-edge bg-shift", "border-ink bg-ink text-sheet", "border-signal bg-signal-bg"];
+// The shift colours follow the order of the shift types.
+const SHIFT_TONES: PillTone[] = ["light", "dark", "orange"];
+const SOURCE_TITLE: Record<Source, string> = { preferred: "Preferred by the employee", assigned: "Assigned by a manager" };
+
+/** A pill coloured (and described, for those who can't see colour) by whose choice it is. */
+function SourcePill({ source, children }: { source: Source; children: ReactNode }) {
+  return <Pill tone={source} title={SOURCE_TITLE[source]}>{children}<span className="sr-only"> ({SOURCE_TITLE[source]})</span></Pill>;
+}
 
 export default function Employees() {
   const qc = useQueryClient();
@@ -59,7 +65,7 @@ export default function Employees() {
   const pages = usersQ.data?.pages ?? 1;
   const narrowed = filters.search !== "" || activeFilterCount(filters) > 0;
 
-  const locationName = (id: number | null) => locations.find((l) => l.id === id)?.name ?? "—";
+  const locationName = (id: number) => locations.find((l) => l.id === id)?.name ?? "—";
   const refresh = () => qc.invalidateQueries({ queryKey: ["users"] });
   const onError = (e: Error) => toast.error(e.message);
 
@@ -90,9 +96,11 @@ export default function Employees() {
         <thead><tr><Th>Name</Th><Th>Email</Th><Th>Role</Th><Th>Preferred shift</Th><Th>Preferred days</Th><Th>Preferred location</Th><Th /></tr></thead>
         <tbody>
           {rows.map((u) => {
-            // What auto-schedule would use: their own choice, otherwise the manager's default (marked as such).
+            // Shift shows what auto-schedule would use; days and location show both choices, coloured by whose they are.
             const d = u.defaults;
-            const { shift: shiftId, days, location } = effectivePrefs(u, d);
+            const { shift: shiftId } = effectivePrefs(u, d);
+            const days = dayTags(u.preferred_days, d.days);
+            const places = locationTags(u.preferred_location_id, d.location_id);
             const shiftIndex = shiftTypes.findIndex((t) => t.id === shiftId);
             const shift = shiftTypes[shiftIndex];
             const isDefault = <small className="block text-xs text-muted-foreground">(default)</small>;
@@ -104,9 +112,9 @@ export default function Employees() {
                   {u.name}
                 </span>
               </Th><Td>{u.email}</Td><Td>{u.role}</Td>
-              <Td>{shift ? <><span className={cn(PILL, PILL_SHIFT[shiftIndex % 3])} title={shiftHours(shift)}>{shift.name}</span>{!u.preferred_shift && isDefault}</> : "—"}</Td>
-              <Td>{days ? <><div className="flex gap-1">{days.map((day) => <span key={day} className={PILL}>{DAY_NAMES[day]}</span>)}</div>{!u.preferred_days && isDefault}</> : "—"}</Td>
-              <Td>{locationName(location)}{location !== null && !u.preferred_location_id && isDefault}</Td>
+              <Td>{shift ? <><Pill tone={SHIFT_TONES[shiftIndex % 3]} title={shiftHours(shift)}>{shift.name}</Pill>{!u.preferred_shift && isDefault}</> : "—"}</Td>
+              <Td>{days.length ? <div className="flex gap-1">{days.map((t) => <SourcePill key={t.day} source={t.source}>{DAY_NAMES[t.day]}</SourcePill>)}</div> : "—"}</Td>
+              <Td>{places.length ? <div className="flex gap-1">{places.map((t) => <SourcePill key={t.id} source={t.source}>{locationName(t.id)}</SourcePill>)}</div> : "—"}</Td>
               <Td>
                 <RowActions>
                   {u.role === "employee" && <EditDefaultsDialog user={u} defaults={d} shiftTypes={shiftTypes} />}

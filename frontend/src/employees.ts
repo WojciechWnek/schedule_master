@@ -16,6 +16,22 @@ export function effectivePrefs(u: User, d?: Defaults) {
   };
 }
 
+/** Who a preference comes from: the employee themselves, or the manager's default. */
+export type Source = "preferred" | "assigned";
+
+/** The days either of them named, in week order; a day both named counts as the employee's. */
+export function dayTags(own: number[] | null, assigned: number[] | null): { day: number; source: Source }[] {
+  return [...new Set([...(own ?? []), ...(assigned ?? [])])].sort((a, b) => a - b)
+    .map((day) => ({ day, source: own?.includes(day) ? "preferred" : "assigned" }));
+}
+
+/** The employee's location, then the manager's if it is a different one. */
+export function locationTags(own: number | null, assigned: number | null): { id: number; source: Source }[] {
+  const tags: { id: number; source: Source }[] = own === null ? [] : [{ id: own, source: "preferred" }];
+  if (assigned !== null && assigned !== own) tags.push({ id: assigned, source: "assigned" });
+  return tags;
+}
+
 export interface EmployeeFilters {
   search: string;
   /** "all", "none" (no shift set) or a shift type id. */
