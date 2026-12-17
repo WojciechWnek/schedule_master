@@ -23,12 +23,13 @@ import { EmployeeFilters, Limit, activeFilterCount, effectivePrefs, parseFilters
 import { Pill, PillTone } from "../components/ui/pill";
 import SetByManager from "../components/SetByManager";
 import { Table, Td, Th } from "../components/ui/table";
+import { Truncate } from "../components/ui/truncate";
 import { Loading, Note } from "../components/ui/typography";
 
 /** One value in the table, carrying the manager mark inside when a manager set it. */
 function ValuePill({ byManager, tone, title, children }: { byManager: boolean; tone?: PillTone; title?: string; children: ReactNode }) {
   // the title sits on the text, so hovering the mark shows only the mark's own tooltip
-  return <Pill tone={tone} className="inline-flex items-center gap-1"><span title={title}>{children}</span>{byManager && <SetByManager />}</Pill>;
+  return <Pill tone={tone} className="inline-flex items-center gap-1"><Truncate className="max-w-[120px]" title={title ?? String(children)}>{children}</Truncate>{byManager && <SetByManager />}</Pill>;
 }
 
 /**
@@ -116,10 +117,10 @@ export default function Employees() {
               <Th scope="row">
                 <span className="inline-flex items-center gap-2">
                   <Hint label={u.is_active ? "Active" : "Inactive"} className={cn("size-[9px]", u.is_active ? "bg-success" : "bg-muted-foreground")} />
-                  {u.name}
+                  <Truncate className="max-w-[180px]">{u.name}</Truncate>
                 </span>
-              </Th><Td>{u.email}</Td><Td>{u.role}</Td>
-              <Td>{shift ? <ValuePill byManager={d?.shift != null} tone={shiftTone(shiftIndex)} title={shiftHours(shift)}>{shift.name}</ValuePill> : "—"}</Td>
+              </Th><Td><Truncate className="max-w-[230px]">{u.email}</Truncate></Td><Td>{u.role}</Td>
+              <Td>{shift ? <ValuePill byManager={d?.shift != null} tone={shiftTone(shiftIndex)} title={`${shift.name}, ${shiftHours(shift)}`}>{shift.name}</ValuePill> : "—"}</Td>
               <Td>{days ? <div className="flex max-w-[300px] flex-wrap gap-1.5">{days.map((day) => <ValuePill key={day} byManager={dayMarked(day)}>{DAY_NAMES[day]}</ValuePill>)}</div> : "—"}</Td>
               <Td>{placeIds ? <div className="flex max-w-[180px] flex-wrap gap-1.5">{placeIds.map((id) => <ValuePill key={id} byManager={placeMarked(id)}>{locationName(id)}</ValuePill>)}</div> : "—"}</Td>
               <Td>

@@ -11,6 +11,7 @@ import ShiftTypeDialog from "../components/ShiftTypeDialog";
 import { shiftLength } from "../dates";
 import { shiftHours, shiftTone, useShiftTypes } from "../shiftTypes";
 import { Button } from "../components/ui/button";
+import { Truncate } from "../components/ui/truncate";
 
 // name and hours, the day bar, the row buttons; on a phone the bar drops to its own line
 const COLUMNS = "grid-cols-[minmax(0,9rem)_minmax(0,1fr)_5.5rem] phone:grid-cols-[minmax(0,1fr)_5.5rem]";
@@ -40,8 +41,8 @@ export default function ShiftTypes() {
       rows={types.map((t, i) => ({
         key: t.id,
         cells: <>
-          <div>
-            <p className="font-semibold">{t.name}</p>
+          <div className="min-w-0">
+            <Truncate className="font-semibold">{t.name}</Truncate>
             <p className="text-sm text-muted-foreground">{shiftHours(t)}, {shiftLength(t.start_time, t.end_time)}</p>
           </div>
           <DayBar start={t.start_time} end={t.end_time} tone={shiftTone(i)} className="phone:order-last phone:col-span-2" />

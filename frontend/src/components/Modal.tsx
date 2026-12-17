@@ -20,9 +20,9 @@ export default function Modal({ open, onOpenChange, trigger, title, description,
       {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
       <DialogContent showCloseButton={false} className={cn(scroll && "max-h-[calc(100dvh-2rem)] overflow-y-auto", className)}
                      {...(!description && { "aria-describedby": undefined })} {...content}>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          {description && <DialogDescription>{description}</DialogDescription>}
+        <DialogHeader className="min-w-0">
+          <DialogTitle className="wrap-anywhere">{title}</DialogTitle>
+          {description && <DialogDescription className="wrap-anywhere">{description}</DialogDescription>}
         </DialogHeader>
         {children}
       </DialogContent>

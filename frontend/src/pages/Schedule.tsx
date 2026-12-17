@@ -23,6 +23,7 @@ import { invalidateSchedule } from "../refresh";
 import ShiftBlock from "../components/ShiftBlock";
 import { Button } from "../components/ui/button";
 import { card } from "../components/ui/card";
+import { Truncate } from "../components/ui/truncate";
 
 const ORDERS: { value: RowOrder; label: string; Icon: LucideIcon }[] = [
   { value: "days", label: "Sort by first working day", Icon: CalendarDays },
@@ -248,7 +249,7 @@ export default function Schedule() {
           <tbody className="phone:block">
             {rows.map((u) => (
               <tr key={u.id} className="phone:mb-3.5 phone:block phone:border phone:border-ink phone:bg-sheet">
-                <th scope="row" className="w-[150px] border-b p-2 text-left font-bold phone:block phone:w-auto phone:border-0 phone:bg-ink phone:px-3 phone:text-sheet">{u.name}</th>
+                <th scope="row" className="w-[150px] border-b p-2 text-left font-bold phone:block phone:w-auto phone:border-0 phone:bg-ink phone:px-3 phone:text-sheet"><Truncate>{u.name}</Truncate></th>
                 {days.map((d, di) => {
                   const cell = segmentKey(u.id, di);
                   return (
@@ -279,7 +280,7 @@ export default function Schedule() {
                              onClick={(e) => { e.stopPropagation(); if (isManager) open(); }}>
                           {hm(s.start)}–{hm(s.end)}
                           {(seg.fromPrev || seg.toNext) && <small className={SUB}>{seg.fromPrev ? "from previous day" : "continues next day"}</small>}
-                          {s.position && <small className={SUB}>{s.position}</small>}
+                          {s.position && <small className={SUB}><Truncate>{s.position}</Truncate></small>}
                           {isManager && !s.published && <small className="block text-[10px] font-bold tracking-[0.06em] text-ink uppercase">Draft</small>}
                         </ShiftBlock>
                       );

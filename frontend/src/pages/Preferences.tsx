@@ -38,7 +38,7 @@ export default function Preferences() {
         <DayPicker value={days} onChange={setDays} />
         <Note aria-live="polite">{days.length} selected</Note>
         <Heading>Preferred locations (optional)</Heading>
-        <LocationDropdown className="max-w-[320px]" aria-label="Preferred locations" emptyLabel="No preference" value={locationIds} onChange={setLocationIds} />
+        <LocationDropdown className="max-w-[320px]" emptyLabel="No preference" value={locationIds} onChange={setLocationIds} />
         <div><Button disabled={shift === null || save.isPending}>Save preferences</Button></div>
       </form>
     </Page>

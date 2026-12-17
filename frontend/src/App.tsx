@@ -12,6 +12,7 @@ import Settings from "./pages/Settings";
 import SignUp from "./pages/SignUp";
 import { Button } from "./components/ui/button";
 import LoadError from "./components/LoadError";
+import { Truncate } from "./components/ui/truncate";
 import { card } from "./components/ui/card";
 import { Loading } from "./components/ui/typography";
 
@@ -52,7 +53,7 @@ export default function App() {
             {user.role === "manager" && <NavLink to="/settings" className={navClass}>Settings</NavLink>}
           </nav>
           <span className="flex-1" />
-          <span className="text-sm text-muted-foreground">{user.name}, {user.role}</span>
+          <span className="flex min-w-0 text-sm text-muted-foreground"><Truncate className="max-w-[220px]">{user.name}</Truncate>, {user.role}</span>
           <Button variant="outline" onClick={logout}>Sign out</Button>
         </header>
       )}

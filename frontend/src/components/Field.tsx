@@ -37,7 +37,7 @@ export function PasswordField({ label, isNew, ...props }: TextProps & { isNew?: 
 /** A caption over a group of controls (chips, radios), which a <label> can't hold. */
 export function Fieldset({ legend, children }: { legend: ReactNode; children: ReactNode }) {
   return (
-    <fieldset className="grid gap-1.5">
+    <fieldset className="grid min-w-0 gap-1.5">
       <legend className="mb-1.5 text-sm text-muted-foreground">{legend}</legend>
       {children}
     </fieldset>

@@ -6,6 +6,7 @@ import NameDialog from "../components/NameDialog";
 import RenameButton from "../components/RenameButton";
 import ResourceList from "../components/ResourceList";
 import { Button } from "../components/ui/button";
+import { Truncate } from "../components/ui/truncate";
 import { useLocations } from "../locations";
 
 /** Manager-only list of locations that employees can pick as a preference. */
@@ -25,7 +26,7 @@ export default function Locations() {
       action={<NameDialog title="Add location" trigger={<Button type="button">Add location</Button>} onSave={(name) => create.mutateAsync(name)} />}
       rows={locations.map((l) => ({
         key: l.id,
-        cells: <p className="font-semibold">{l.name}</p>,
+        cells: <Truncate className="font-semibold">{l.name}</Truncate>,
         actions: <>
           <RenameButton title="Rename location" name={l.name} onRename={(n) => rename.mutate({ id: l.id, name: n })} />
           <DeleteButton name={l.name} description="It will be taken off everyone's locations." onConfirm={() => remove.mutate(l)} />

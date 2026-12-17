@@ -13,8 +13,8 @@ import LocationDropdown from "./LocationDropdown";
 import ShiftPicker from "./ShiftPicker";
 import SourceMark from "./SourceMark";
 import { Button } from "./ui/button";
-import { Label } from "./ui/label";
 import { Pill } from "./ui/pill";
+import { Truncate } from "./ui/truncate";
 
 interface Props { user: User; defaults: Defaults | undefined; shiftTypes: ShiftType[] }
 
@@ -69,12 +69,12 @@ export default function EditDefaultsDialog({ user, defaults, shiftTypes }: Props
       <Fieldset legend="Working days">
         <DayPicker small value={days} onChange={setDays} markOf={(d) => mark(ownDays.includes(d), days.includes(d))} />
       </Fieldset>
-      <Label>Locations
+      <Fieldset legend="Locations">
         <LocationDropdown emptyLabel="Not set" value={locationIds} onChange={setLocationIds}
                           markOf={(id) => mark(ownPlaces.includes(id), locationIds.includes(id))} />
-      </Label>
+      </Fieldset>
       <p className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
-        {user.name} prefers: {ownLocations.length ? ownLocations.map((l) => <Pill key={l.id}>{l.name}</Pill>) : "no location"}
+        {user.name} prefers: {ownLocations.length ? ownLocations.map((l) => <Pill key={l.id}><Truncate className="max-w-[180px]">{l.name}</Truncate></Pill>) : "no location"}
       </p>
     </FormDialog>
   );
