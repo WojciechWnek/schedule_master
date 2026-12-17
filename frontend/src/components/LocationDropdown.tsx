@@ -8,6 +8,7 @@ interface Props {
   emptyLabel: string;
   markOf?: (id: number) => ReactNode;
   className?: string;
+  small?: boolean;
   "aria-label"?: string;
 }
 

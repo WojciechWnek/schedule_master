@@ -70,7 +70,7 @@ export default function EditDefaultsDialog({ user, defaults, shiftTypes }: Props
         <DayPicker small value={days} onChange={setDays} markOf={(d) => mark(ownDays.includes(d), days.includes(d))} />
       </Fieldset>
       <Fieldset legend="Locations">
-        <LocationDropdown emptyLabel="Not set" value={locationIds} onChange={setLocationIds}
+        <LocationDropdown small emptyLabel="Not set" value={locationIds} onChange={setLocationIds}
                           markOf={(id) => mark(ownPlaces.includes(id), locationIds.includes(id))} />
       </Fieldset>
       <p className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
