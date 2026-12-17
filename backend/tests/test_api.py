@@ -90,6 +90,12 @@ def test_preferences(client, manager, employee):
     for days, stored in (([5], [5]), ([6, 5, 4, 3, 2, 1, 0], [0, 1, 2, 3, 4, 5, 6]), ([], None)):
         r = client.put("/users/2/preferences", json={**ok, "days": days}, headers=employee)
         assert r.status_code == 200 and r.json()["preferred_days"] == stored, days
+    # no preference at all is allowed, for the shift too
+    r = client.put("/users/2/preferences", json={"days": [1]}, headers=employee)
+    assert r.status_code == 200 and r.json()["preferred_shift"] is None and r.json()["preferred_days"] == [1]
+    r = client.put("/users/2/preferences", json={"shift": None, "days": [], "location_ids": []}, headers=employee)
+    got = r.json()
+    assert r.status_code == 200 and (got["preferred_shift"], got["preferred_days"], got["preferred_location_ids"]) == (None, None, None)
     # employees can't edit others; managers can
     assert client.put("/users/1/preferences", json=ok, headers=employee).status_code == 403
     assert client.put("/users/2/preferences", json={"shift": 1, "days": [2, 3, 4, 5, 6]}, headers=manager).status_code == 200

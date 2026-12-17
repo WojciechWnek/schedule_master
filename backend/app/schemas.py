@@ -148,7 +148,7 @@ class ShiftTypeOut(BaseModel):
 
 
 class PreferencesIn(BaseModel):
-    shift: int = Field(description="id of a configured shift")
+    shift: int | None = Field(default=None, description="id of a configured shift; none = no preference")
     days: Weekdays = Field(default=None, description="Distinct weekdays, Monday=0 .. Sunday=6")
     location_ids: LocationIds = Field(default=None, description="ids of configured locations")
 

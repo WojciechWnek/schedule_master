@@ -12,7 +12,7 @@ export interface DropdownOption { value: string; label: string; mark?: ReactNode
 interface Common { options: DropdownOption[]; className?: string; "aria-label"?: string }
 export type DropdownProps = Common & (
   | { multiple?: false; value: string; onChange: (value: string) => void }
-  | { multiple: true; value: string[]; onChange: (value: string[]) => void; emptyLabel: string; addLabel: string }
+  | { multiple: true; value: string[]; onChange: (value: string[]) => void; emptyLabel: string; addLabel: string; doneLabel: string }
 );
 
 // Radix reserves "" for "nothing chosen", but "" is a real choice here ("Not set"), so it travels under another name.
@@ -35,7 +35,7 @@ export default function Dropdown(props: DropdownProps) {
   const { options, className, "aria-label": ariaLabel } = props;
   // data-dropdown-list lets containers (the Filters panel) know the list, though portalled, is part of them
   if (props.multiple) {
-    const { value, onChange, emptyLabel, addLabel } = props;
+    const { value, onChange, emptyLabel, addLabel, doneLabel } = props;
     const chosen = options.filter((o) => value.includes(o.value));
     const left = options.filter((o) => !value.includes(o.value));
     return (
@@ -51,21 +51,20 @@ export default function Dropdown(props: DropdownProps) {
             </Pill>
           )) : <span className="text-base text-muted-foreground">{emptyLabel}</span>}
         </div>
-        {left.length > 0 && (
-          <DropdownMenu.Root>
-            <DropdownMenu.Trigger asChild><Trigger className={cn("min-w-48", className)}>{addLabel}</Trigger></DropdownMenu.Trigger>
-            <DropdownMenu.Portal>
-              <DropdownMenu.Content className={cn(LIST, "max-h-[min(240px,var(--radix-dropdown-menu-content-available-height))] min-w-(--radix-dropdown-menu-trigger-width) overflow-y-auto")}
-                                    sideOffset={2} data-dropdown-list="">
-                {left.map((o) => (
-                  <DropdownMenu.Item key={o.value} className={ITEM} onSelect={() => onChange([...value, o.value])}>
-                    <span className="mr-auto flex min-w-0 items-center gap-2"><Truncate>{o.label}</Truncate>{o.mark}</span>
-                  </DropdownMenu.Item>
-                ))}
-              </DropdownMenu.Content>
-            </DropdownMenu.Portal>
-          </DropdownMenu.Root>
-        )}
+        {/* with nothing left to add the control stays, saying so */}
+        <DropdownMenu.Root>
+          <DropdownMenu.Trigger asChild><Trigger className={cn("min-w-48", className)} disabled={left.length === 0}>{left.length ? addLabel : doneLabel}</Trigger></DropdownMenu.Trigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content className={cn(LIST, "max-h-[min(240px,var(--radix-dropdown-menu-content-available-height))] min-w-(--radix-dropdown-menu-trigger-width) overflow-y-auto")}
+                                  sideOffset={2} data-dropdown-list="">
+              {left.map((o) => (
+                <DropdownMenu.Item key={o.value} className={ITEM} onSelect={() => onChange([...value, o.value])}>
+                  <span className="mr-auto flex min-w-0 items-center gap-2"><Truncate>{o.label}</Truncate>{o.mark}</span>
+                </DropdownMenu.Item>
+              ))}
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>
       </div>
     );
   }

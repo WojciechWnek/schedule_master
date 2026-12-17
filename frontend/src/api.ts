@@ -101,7 +101,7 @@ export const api = {
     request<User>("/users", { method: "POST", body: JSON.stringify(u) }),
   updateUser: (id: number, u: Partial<{ name: string; password: string; role: Role; is_active: boolean }>) =>
     request<User>(`/users/${id}`, { method: "PATCH", body: JSON.stringify(u) }),
-  setPreferences: (id: number, p: { shift: number; days: number[]; location_ids: number[] }) =>
+  setPreferences: (id: number, p: { shift: number | null; days: number[]; location_ids: number[] }) =>
     request<User>(`/users/${id}/preferences`, { method: "PUT", body: JSON.stringify(p) }),
   /** The Employees list, filtered and paged by the server (see GET /users/search). */
   searchUsers: (query: string) => request<EmployeePage>(`/users/search?${query}`),
