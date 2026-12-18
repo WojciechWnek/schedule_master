@@ -30,6 +30,8 @@ class Field:
     choices: list[str] | None = None
     max_length: int | None = None
     group: str | None = None  # heading in the form
+    default: str | bool | None = None  # what a new row starts with (a datetime: the time of day)
+    edit_only: bool = False  # filled in by the server on a new row
 
     def meta(self) -> dict:
         return asdict(self)
@@ -44,11 +46,17 @@ def _utc(d: datetime) -> str:
     return (d.replace(tzinfo=UTC) if d.tzinfo is None else d.astimezone(UTC)).isoformat()
 
 
-def parse(schema: type[BaseModel], data: dict) -> BaseModel:
+def parse(schema: type[BaseModel], data: dict, fields: list[Field]) -> BaseModel:
+    """Validate, naming fields as the form does."""
+    labels = {f.name: f.label for f in fields}
     try:
         return schema.model_validate(data)
     except ValidationError as e:
-        errors = [{"loc": err["loc"], "msg": f"{'.'.join(map(str, err['loc'])) or 'form'}: {err['msg']}"} for err in e.errors()]
+        errors = []
+        for err in e.errors():
+            label = labels.get(str(err["loc"][0])) if err["loc"] else None
+            msg = err["msg"].removeprefix("Value error, ")
+            errors.append({"loc": err["loc"], "msg": f"{label}: {msg}" if label else msg})
         raise HTTPException(422, errors) from None
 
 
@@ -131,8 +139,9 @@ class Users(Resource):
         Field("name", "Name", required=True, sortable=True, max_length=120),
         Field("email", "Email", "email", required=True, sortable=True, max_length=255),
         Field("password", "Password", "password", in_list=False),
-        Field("role", "Role", "choice", required=True, sortable=True, filterable=True, choices=[r.value for r in Role]),
-        Field("is_active", "Active", "bool", sortable=True, filterable=True),
+        Field("role", "Role", "choice", required=True, sortable=True, filterable=True, choices=[r.value for r in Role],
+              default=Role.employee.value),
+        Field("is_active", "Active", "bool", sortable=True, filterable=True, default=True),
         Field("is_admin", "Admin", "bool", sortable=True, filterable=True),
         Field("preferred_shift", "Preferred shift", "ref", in_list=False, ref="shift_types", group="Their preferences"),
         Field("preferred_days", "Preferred days", "days", in_list=False, group="Their preferences"),
@@ -146,7 +155,7 @@ class Users(Resource):
         return stmt.where(or_(_like(User.name, q), _like(User.email, q)))
 
     def save(self, db, obj, data, actor):
-        d: AdminUserIn = parse(AdminUserIn, data)
+        d: AdminUserIn = parse(AdminUserIn, data, self.fields)
         email = d.email.lower()
         if other := db.scalar(select(User).where(User.email == email)):
             if obj is None or other.id != obj.id:
@@ -159,7 +168,7 @@ class Users(Resource):
             if d.password:
                 raise HTTPException(400, "Change your own password on the Account page")
         if obj is None and not d.password:
-            raise HTTPException(422, [{"loc": ["password"], "msg": "password: Field required"}])
+            raise HTTPException(422, [{"loc": ["password"], "msg": "Password: Field required"}])
         if any(i is not None and not db.get(ShiftType, i) for i in (d.preferred_shift, d.default_shift)):
             raise HTTPException(422, "Unknown shift")
         places = {*(d.preferred_location_ids or []), *(d.default_location_ids or [])}
@@ -200,16 +209,17 @@ class Shifts(Resource):
     default_sort = "-start"
     fields = [
         Field("employee_id", "Employee", "ref", required=True, sortable=True, filterable=True, ref="users"),
-        Field("start", "Start", "datetime", required=True, sortable=True),
-        Field("end", "End", "datetime", required=True, sortable=True),
+        Field("start", "Start", "datetime", required=True, sortable=True, default="09:00"),
+        Field("end", "End", "datetime", required=True, sortable=True, default="17:00"),
         Field("position", "Position or note", max_length=120, sortable=True),
         Field("published", "Published", "bool", sortable=True, filterable=True),
-        Field("created_by", "Created by", "ref", in_list=False, ref="users", filterable=True),
+        Field("created_by", "Created by", "ref", in_list=False, ref="users", filterable=True, edit_only=True),
     ]
 
     def label_of(self, db, obj):
         who = db.get(User, obj.employee_id)
-        return f"{who.name if who else '?'}, {_utc(obj.start)[:16].replace('T', ' ')} UTC"
+        # no time in it: the server doesn't know the viewer's zone, and the list and form show it in theirs
+        return f"#{obj.id} ({who.name if who else '?'})"
 
     def search(self, stmt, q):
         matching = select(User.id).where(_like(User.name, q))
@@ -233,13 +243,13 @@ class Shifts(Resource):
         return stmt
 
     def save(self, db, obj, data, actor):
-        d: AdminShiftIn = parse(AdminShiftIn, data)
+        d: AdminShiftIn = parse(AdminShiftIn, data, self.fields)
         if not db.get(User, d.employee_id):
             raise HTTPException(422, "Unknown employee")
         if d.created_by is not None and not db.get(User, d.created_by):
             raise HTTPException(422, "Unknown creator")
         if other := find_overlap(db, d.employee_id, d.start, d.end, exclude_id=obj.id if obj else None):
-            raise HTTPException(409, f"Overlaps shift #{other.id}: {self.label_of(db, other)}")
+            raise HTTPException(409, f"Overlaps shift {self.label_of(db, other)}")
         if obj is None:
             obj = Shift(created_by=actor.id)
             db.add(obj)
@@ -254,12 +264,12 @@ class ShiftTypes(Resource):
     default_sort = "start_time"
     fields = [
         Field("name", "Name", required=True, sortable=True, max_length=60),
-        Field("start_time", "Start", "time", required=True, sortable=True),
-        Field("end_time", "End", "time", required=True, sortable=True),
+        Field("start_time", "Start", "time", required=True, sortable=True, default="09:00"),
+        Field("end_time", "End", "time", required=True, sortable=True, default="17:00"),
     ]
 
     def save(self, db, obj, data, actor):
-        d: ShiftTypeIn = parse(ShiftTypeIn, data)
+        d: ShiftTypeIn = parse(ShiftTypeIn, data, self.fields)
         other = db.scalar(select(ShiftType).where(func.lower(ShiftType.name) == d.name.lower()))
         if other and (obj is None or other.id != obj.id):
             raise HTTPException(409, "A shift with this name already exists")
@@ -284,7 +294,7 @@ class Locations(Resource):
     fields = [Field("name", "Name", required=True, sortable=True, max_length=120)]
 
     def save(self, db, obj, data, actor):
-        d: LocationIn = parse(LocationIn, data)
+        d: LocationIn = parse(LocationIn, data, self.fields)
         other = db.scalar(select(Location).where(func.lower(Location.name) == d.name.lower()))
         if other and (obj is None or other.id != obj.id):
             raise HTTPException(409, "Location already exists")

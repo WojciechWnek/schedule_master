@@ -4,7 +4,7 @@ import { EmployeeFilters, Limit, toQuery } from "./employees";
 const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
 export type Role = "manager" | "employee";
-export interface User { id: number; email: string; name: string; role: Role; is_active: boolean; preferred_shift: number | null; preferred_days: number[] | null; preferred_location_ids: number[] | null }
+export interface User { id: number; email: string; name: string; role: Role; is_active: boolean; is_admin: boolean; preferred_shift: number | null; preferred_days: number[] | null; preferred_location_ids: number[] | null }
 /** Manager-only default preferences of one user (edited on the Employees page). */
 export interface Defaults { user_id: number; shift: number | null; days: number[] | null; location_ids: number[] | null }
 /** One row of the manager's Employees list: the user plus their manager-only defaults. */
@@ -45,7 +45,7 @@ window.addEventListener("storage", (e) => {
   if (e.key === "token" || e.key === null) { token = localStorage.getItem("token"); notify(); }
 });
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (token) headers.set("Authorization", `Bearer ${token}`);
   if (init.body && !(init.body instanceof URLSearchParams)) headers.set("Content-Type", "application/json");

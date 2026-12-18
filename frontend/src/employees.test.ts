@@ -3,7 +3,7 @@ import type { Defaults, User } from "./api";
 import { NO_FILTERS, activeFilterCount, effectivePrefs, parseFilters, parseLimit, parsePage, toQuery } from "./employees";
 
 const user = (id: number, name: string, over: Partial<User> = {}): User =>
-  ({ id, name, email: `${name.toLowerCase()}@example.com`, role: "employee", is_active: true, preferred_shift: null, preferred_days: null, preferred_location_ids: null, ...over });
+  ({ id, name, email: `${name.toLowerCase()}@example.com`, role: "employee", is_active: true, is_admin: false, preferred_shift: null, preferred_days: null, preferred_location_ids: null, ...over });
 
 describe("effectivePrefs", () => {
   it("uses what the manager set, and the person's own choice elsewhere", () => {

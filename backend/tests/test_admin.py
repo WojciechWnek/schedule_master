@@ -68,7 +68,7 @@ def test_admin_user_crud(client, admin):
     assert client.post("/admin/users", headers=admin, json=body).status_code == 409
     assert client.post("/admin/users", headers=admin, json={**body, "email": "o@x.com", "password": None}).status_code == 422
     r = client.post("/admin/users", headers=admin, json={**body, "email": "bad", "name": " "})
-    assert r.status_code == 422 and any("email:" in e["msg"] for e in r.json()["detail"])
+    assert r.status_code == 422 and any(e["msg"].startswith("Email:") for e in r.json()["detail"])
     assert client.put(f"/admin/users/{row['id']}", headers=admin, json={**body, "preferred_shift": 99}).status_code == 422
     assert client.put(f"/admin/users/{row['id']}", headers=admin, json={**body, "is_admin": True}).status_code == 422
 
