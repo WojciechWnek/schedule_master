@@ -290,3 +290,31 @@ class PublishWeekIn(BaseModel):
 
 class PublishWeekOut(BaseModel):
     changed: int
+
+
+class AdminUserIn(BaseModel):
+    """Everything about an account, as the admin panel saves it. The password is only sent to set a new one."""
+    email: EmailStr
+    name: str = Field(min_length=1, max_length=120)
+    password: Password | None = None
+    role: Role = Role.employee
+    is_active: bool = True
+    is_admin: bool = False
+    preferred_shift: int | None = None
+    preferred_days: Weekdays = None
+    preferred_location_ids: LocationIds = None
+    default_shift: int | None = None
+    default_days: Weekdays = None
+    default_location_ids: LocationIds = None
+
+    @field_validator("name")
+    @classmethod
+    def _strip(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("name can't be blank")
+        return v.strip()
+
+
+class AdminShiftIn(ShiftIn):
+    published: bool = False
+    created_by: int | None = None

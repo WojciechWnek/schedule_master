@@ -38,3 +38,103 @@ def test_admin_flag_cannot_be_set_through_ordinary_endpoints(client, admin):
     r = client.post("/auth/register", json={"email": "new@x.com", "name": "N", "password": "password1", "is_admin": True})
     assert r.status_code == 201 and r.json()["is_admin"] is False
     assert _by_email("emp@x.com").is_admin is False
+
+
+def test_only_admins_reach_the_panel(client, admin):
+    for who in ("mgr@x.com", "emp@x.com"):
+        headers = login(client, who)
+        for method, path in (("get", "/admin"), ("get", "/admin/users"), ("get", "/admin/choices"), ("delete", "/admin/users/1")):
+            assert getattr(client, method)(path, headers=headers).status_code == 403, (who, path)
+    assert client.get("/admin").status_code == 401
+    assert client.get("/admin/nothing", headers=admin).status_code == 404
+    models = {m["name"]: m for m in client.get("/admin", headers=admin).json()}
+    assert set(models) == {"users", "shifts", "shift_types", "locations"} and models["users"]["count"] == 4
+    assert "hashed_password" not in str(client.get("/admin/users", headers=admin).json())
+
+
+def test_admin_user_crud(client, admin):
+    place = client.post("/admin/locations", headers=admin, json={"name": " Depot "}).json()
+    assert place["values"] == {"name": "Depot"}
+    body = {"email": "New@x.com", "name": "New", "password": "password1", "role": "employee",
+            "preferred_shift": 1, "preferred_location_ids": [place["id"]], "default_shift": 1, "default_days": [2, 0]}
+    r = client.post("/admin/users", headers=admin, json=body)
+    assert r.status_code == 201, r.text
+    row = r.json()
+    assert row["values"]["email"] == "new@x.com" and row["values"]["default_days"] == [0, 2]
+    assert row["values"]["default_shift"] is None  # same as their own choice
+    assert row["refs"]["preferred_location_ids"] == ["Depot"]
+    login(client, "new@x.com")
+
+    assert client.post("/admin/users", headers=admin, json=body).status_code == 409
+    assert client.post("/admin/users", headers=admin, json={**body, "email": "o@x.com", "password": None}).status_code == 422
+    r = client.post("/admin/users", headers=admin, json={**body, "email": "bad", "name": " "})
+    assert r.status_code == 422 and any("email:" in e["msg"] for e in r.json()["detail"])
+    assert client.put(f"/admin/users/{row['id']}", headers=admin, json={**body, "preferred_shift": 99}).status_code == 422
+    assert client.put(f"/admin/users/{row['id']}", headers=admin, json={**body, "is_admin": True}).status_code == 422
+
+    # changing the email and password: the old sign-in stops working, the old token too
+    old = login(client, "new@x.com")
+    changed = {**body, "email": "renamed@x.com", "password": "password1"}
+    assert client.put(f"/admin/users/{row['id']}", headers=admin, json=changed).status_code == 200
+    assert client.get("/auth/me", headers=old).status_code == 401
+    login(client, "renamed@x.com")
+
+
+def test_admin_cannot_lock_themselves_out(client, admin):
+    boss = _by_email("boss@x.com").id
+    body = {"email": "boss@x.com", "name": "Boss", "role": "manager", "is_admin": True}
+    for change in ({"is_admin": False}, {"is_active": False}, {"password": "password2"}):
+        assert client.put(f"/admin/users/{boss}", headers=admin, json={**body, **change}).status_code == 400, change
+    assert client.delete(f"/admin/users/{boss}", headers=admin).status_code == 400
+    assert client.put(f"/admin/users/{boss}", headers=admin, json={**body, "name": "Chief"}).status_code == 200
+
+
+def test_admin_shifts_search_filter_sort_and_delete(client, admin):
+    emp, emp2 = _by_email("emp@x.com").id, _by_email("emp2@x.com").id
+
+    def add(employee, day, **more):
+        return client.post("/admin/shifts", headers=admin, json={
+            "employee_id": employee, "start": f"2030-01-{day:02}T08:00:00Z", "end": f"2030-01-{day:02}T16:00:00Z", **more})
+
+    first, second = add(emp, 7, position="till"), add(emp2, 8, published=True)
+    assert first.status_code == 201 and second.status_code == 201, first.text
+    assert add(emp, 7).status_code == 409
+    assert client.post("/admin/shifts", headers=admin, json={
+        "employee_id": emp, "start": "2030-01-09T08:00:00Z", "end": "2030-01-09T07:00:00Z"}).status_code == 422
+
+    def ids(query):
+        r = client.get(f"/admin/shifts?{query}", headers=admin)
+        assert r.status_code == 200, r.text
+        return [i["id"] for i in r.json()["items"]]
+
+    a, b = first.json()["id"], second.json()["id"]
+    assert ids("") == [b, a]
+    assert ids("sort=employee_id") == [a, b]
+    assert ids("q=till") == [a] and ids("q=emp2") == [b] and ids("q=%25") == []
+    assert ids("published=true") == [b] and ids(f"employee_id={emp}") == [a]
+    assert ids("from=2030-01-08") == [b] and ids("to=2030-01-07") == [a]
+    # 08:00 UTC on the 7th is still the 6th for someone ten hours behind
+    assert ids("to=2030-01-06&tz=-600") == [a]
+    assert ids("sort=start&limit=1&page=2") == [b]
+    assert client.get("/admin/shifts?sort=hashed_password", headers=admin).status_code == 422
+
+    assert client.get(f"/admin/users/{emp}", headers=admin).json()["related"] == ["1 of their shifts will be deleted"]
+    assert client.delete(f"/admin/users/{emp}", headers=admin).status_code == 204
+    assert ids("") == [b]
+    assert client.delete(f"/admin/shifts/{b}", headers=admin).status_code == 204
+    assert client.delete(f"/admin/shifts/{b}", headers=admin).status_code == 404
+
+
+def test_admin_shift_types_and_locations(client, admin):
+    emp = _by_email("emp@x.com").id
+    body = {"name": "Night", "start_time": "22:00", "end_time": "06:00"}
+    night = client.post("/admin/shift_types", headers=admin, json=body).json()["id"]
+    assert client.post("/admin/shift_types", headers=admin, json={**body, "name": "night"}).status_code == 409
+    place = client.post("/admin/locations", headers=admin, json={"name": "Pier"}).json()["id"]
+    user = {"email": "emp@x.com", "name": "Emp", "preferred_shift": night, "preferred_location_ids": [place]}
+    assert client.put(f"/admin/users/{emp}", headers=admin, json=user).status_code == 200
+    assert client.get(f"/admin/shift_types/{night}", headers=admin).json()["related"] == ["1 people will lose it as their shift"]
+    assert client.delete(f"/admin/shift_types/{night}", headers=admin).status_code == 204
+    assert client.delete(f"/admin/locations/{place}", headers=admin).status_code == 204
+    after = _by_email("emp@x.com")
+    assert after.preferred_shift is None and after.preferred_location_ids is None

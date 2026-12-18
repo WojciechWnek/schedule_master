@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import and_, case, delete, func, or_, select, update
+from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from ..config import settings
@@ -12,6 +12,7 @@ from ..deps import current_user, require_manager
 from ..models import Location, Role, Shift, ShiftType, User
 from ..schemas import DefaultsIn, DefaultsOut, EmployeePage, EmployeeRow, PreferencesIn, SchedulePage, UserCreate, UserOut, UserUpdate
 from ..security import hash_password
+from ..services import cleanup
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -293,9 +294,5 @@ def delete_user(user_id: int, db: Session = Depends(get_db), me: User = Depends(
     if user.id == me.id:
         raise HTTPException(400, "You cannot delete yourself")
     _protect_admin(user, me)
-    # Remove their shifts and clear authorship explicitly (don't rely on the FKs' ON DELETE rules;
-    # SQLite doesn't enforce FKs, which would leave orphaned shifts in a local run).
-    db.execute(delete(Shift).where(Shift.employee_id == user_id))
-    db.execute(update(Shift).where(Shift.created_by == user_id).values(created_by=None))
-    db.delete(user)
+    cleanup.delete_user(db, user)
     db.commit()

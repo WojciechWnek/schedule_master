@@ -1,11 +1,12 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..deps import current_user, require_manager
-from ..models import ShiftType, User
+from ..models import ShiftType
 from ..schemas import ShiftTypeIn, ShiftTypeOut
+from ..services import cleanup
 
 router = APIRouter(prefix="/shift-types", tags=["shift types"])
 
@@ -47,9 +48,5 @@ def delete_shift_type(shift_type_id: int, db: Session = Depends(get_db)):
     shift_type = db.get(ShiftType, shift_type_id)
     if not shift_type:
         raise HTTPException(404, "Shift not found")
-    # Clear it from users explicitly (don't rely on the FKs' ON DELETE SET NULL; SQLite doesn't enforce FKs).
-    # Shifts already on the calendar store their own times, so they are not affected.
-    db.execute(update(User).where(User.preferred_shift == shift_type_id).values(preferred_shift=None))
-    db.execute(update(User).where(User.default_shift == shift_type_id).values(default_shift=None))
-    db.delete(shift_type)
+    cleanup.delete_shift_type(db, shift_type)
     db.commit()

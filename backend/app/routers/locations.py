@@ -4,8 +4,9 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..deps import current_user, require_manager
-from ..models import Location, User
+from ..models import Location
 from ..schemas import LocationIn, LocationOut
+from ..services import cleanup
 
 router = APIRouter(prefix="/locations", tags=["locations"])
 
@@ -47,11 +48,5 @@ def delete_location(location_id: int, db: Session = Depends(get_db)):
     loc = db.get(Location, location_id)
     if not loc:
         raise HTTPException(404, "Location not found")
-    # Take it off everyone's lists; being inside JSON, no foreign key can do that.
-    for user in db.scalars(select(User)):
-        for column in ("preferred_location_ids", "default_location_ids"):
-            ids = getattr(user, column)
-            if ids and location_id in ids:
-                setattr(user, column, [i for i in ids if i != location_id] or None)
-    db.delete(loc)
+    cleanup.delete_location(db, loc)
     db.commit()
