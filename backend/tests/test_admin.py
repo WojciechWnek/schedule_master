@@ -138,3 +138,30 @@ def test_admin_shift_types_and_locations(client, admin):
     assert client.delete(f"/admin/locations/{place}", headers=admin).status_code == 204
     after = _by_email("emp@x.com")
     assert after.preferred_shift is None and after.preferred_location_ids is None
+
+
+def test_admin_bulk_actions_are_all_or_nothing(client, admin):
+    boss, emp, emp2 = (_by_email(e).id for e in ("boss@x.com", "emp@x.com", "emp2@x.com"))
+
+    def bulk(model, action, ids):
+        return client.post(f"/admin/{model}/bulk", headers=admin, json={"action": action, "ids": ids})
+
+    session = login(client, "emp@x.com")
+    assert bulk("users", "sign_out", [emp]).json() == {"changed": 1}
+    assert client.get("/auth/me", headers=session).status_code == 401
+    assert bulk("users", "deactivate", [emp, boss]).status_code == 400
+    assert _by_email("emp@x.com").is_active is True  # nothing was applied
+    assert bulk("users", "deactivate", [emp, emp2, emp]).json() == {"changed": 2}
+    assert _by_email("emp2@x.com").is_active is False
+    assert bulk("users", "activate", [emp, emp2]).status_code == 200
+    assert bulk("users", "delete", [emp, 999]).status_code == 404 and _by_email("emp@x.com")
+    assert bulk("users", "publish", [emp]).status_code == 422 and bulk("users", "delete", []).status_code == 422
+
+    shift = {"employee_id": emp, "start": "2030-01-07T08:00:00Z", "end": "2030-01-07T16:00:00Z"}
+    made = client.post("/admin/shifts", headers=admin, json=shift).json()["id"]
+    assert bulk("shifts", "publish", [made]).status_code == 200
+    assert client.get(f"/admin/shifts/{made}", headers=admin).json()["values"]["published"] is True
+    assert bulk("users", "delete", [emp, emp2]).json() == {"changed": 2}
+    assert client.get("/admin/shifts", headers=admin).json()["total"] == 0
+    places = [client.post("/admin/locations", headers=admin, json={"name": n}).json()["id"] for n in ("A", "B")]
+    assert bulk("locations", "delete", places).json() == {"changed": 2}

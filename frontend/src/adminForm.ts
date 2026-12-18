@@ -7,7 +7,8 @@ export interface AdminField {
   name: string; label: string; kind: FieldKind; required: boolean; in_list: boolean; sortable: boolean; filterable: boolean;
   ref: string | null; choices: string[] | null; max_length: number | null; group: string | null; default: string | boolean | null; edit_only: boolean;
 }
-export interface AdminModel { name: string; label: string; label_plural: string; count: number; fields: AdminField[] }
+export interface AdminAction { name: string; label: string; destructive: boolean }
+export interface AdminModel { name: string; label: string; label_plural: string; count: number; fields: AdminField[]; actions: AdminAction[] }
 export type AdminValue = string | number | boolean | number[] | null;
 export interface AdminRow { id: number; label: string; values: Record<string, AdminValue>; refs: Record<string, string[]> }
 export interface AdminPage { items: AdminRow[]; total: number; page: number; pages: number; page_size: number }

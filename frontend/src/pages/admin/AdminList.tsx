@@ -1,8 +1,10 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
+import { toast } from "sonner";
 import { adminApi, AdminChoices, AdminField, capitalize, formatValue } from "../../admin";
+import ConfirmButton from "../../components/ConfirmButton";
 import Dropdown from "../../components/Dropdown";
 import { TextField } from "../../components/Field";
 import FiltersMenu from "../../components/FiltersMenu";
@@ -24,6 +26,8 @@ function filterOptions(field: AdminField, choices: AdminChoices) {
   if (field.kind === "choice") return [any, ...(field.choices ?? []).map((c) => ({ value: c, label: capitalize(c) }))];
   return [any, ...(choices[field.ref!] ?? []).map((c) => ({ value: String(c.id), label: c.label })), ...(field.required ? [] : [{ value: "none", label: "None" }])];
 }
+
+const CHECK = "size-4 cursor-pointer accent-ink";
 
 /** One model's rows. Search, filters, sort and page live in the URL and the server applies them. */
 export default function AdminList() {
@@ -54,6 +58,19 @@ export default function AdminList() {
     placeholderData: (old, oldQuery) => (oldQuery?.queryKey[2] === name ? keepPreviousData(old) : undefined),
   });
 
+  // Chosen rows belong to the list as it is shown: searching, filtering or turning the page starts over.
+  const shown = `${name}?${query}`;
+  const [selection, setSelection] = useState<{ of: string; ids: number[] }>({ of: "", ids: [] });
+  const onPage = rows.data?.items.map((r) => r.id) ?? [];
+  const chosen = selection.of === shown ? selection.ids.filter((id) => onPage.includes(id)) : [];
+  const choose = (ids: number[]) => setSelection({ of: shown, ids });
+  const qc = useQueryClient();
+  const act = useMutation({
+    mutationFn: ({ action }: { action: string; label: string }) => adminApi.bulk(name, action, chosen),
+    onSuccess: ({ changed }, { label }) => { toast.success(`${label}: ${changed} done.`); choose([]); void qc.invalidateQueries(); },
+    onError: (e) => toast.error(e.message),
+  });
+
   if (error) return <Page title="Admin"><LoadError message={error} /></Page>;
   if (!model) return <Page title="Admin"><Loading /></Page>;
 
@@ -66,6 +83,7 @@ export default function AdminList() {
   const sort = params.get("sort") ?? "";
   const total = rows.data?.total ?? 0;
   const noun = (total === 1 ? model.label : model.label_plural).toLowerCase();
+  const picked = `${chosen.length} ${(chosen.length === 1 ? model.label : model.label_plural).toLowerCase()}`;
 
   return (
     <Page title={model.label_plural} actions={
@@ -92,9 +110,26 @@ export default function AdminList() {
         )}
       </div>
       {rows.isPending && <Loading />}
+      {chosen.length > 0 && (
+        <div className="mb-2 flex flex-wrap items-center gap-2" role="group" aria-label="Actions on the chosen rows">
+          <span className="text-sm text-muted-foreground" role="status">{picked} chosen</span>
+          {model.actions.map((a) => (
+            <ConfirmButton key={a.name} variant={a.destructive ? "danger" : "outline"} destructive={a.destructive} disabled={act.isPending}
+                           title={`${a.label}: ${picked}?`} confirmLabel={a.label}
+                           description={a.destructive ? "Anything that belongs to them goes too (a person's shifts, for example). This cannot be undone." : "This applies to every chosen row."}
+                           onConfirm={() => act.mutate({ action: a.name, label: a.label })}>
+              {a.label}
+            </ConfirmButton>
+          ))}
+        </div>
+      )}
       <Table wrapClassName={rows.isPlaceholderData ? "opacity-55 transition-opacity" : undefined}>
         <thead>
           <tr>
+            <Th className="w-8">
+              <input type="checkbox" className={CHECK} aria-label="Choose all on this page" disabled={!onPage.length}
+                     checked={onPage.length > 0 && chosen.length === onPage.length} onChange={(e) => choose(e.target.checked ? onPage : [])} />
+            </Th>
             {columns.map((f) => (
               <Th key={f.name} aria-sort={sort === f.name ? "ascending" : sort === `-${f.name}` ? "descending" : undefined}>
                 {f.sortable
@@ -111,6 +146,10 @@ export default function AdminList() {
         <tbody>
           {rows.data?.items.map((row) => (
             <tr key={row.id}>
+              <Td className="w-8">
+                <input type="checkbox" className={CHECK} aria-label={`Choose ${row.label}`} checked={chosen.includes(row.id)}
+                       onChange={(e) => choose(e.target.checked ? [...chosen, row.id] : chosen.filter((id) => id !== row.id))} />
+              </Td>
               {columns.map((f, i) => i === 0
                 // the first column names the row and opens it
                 ? <Th key={f.name} scope="row"><Link className="underline underline-offset-4" to={`/admin/${name}/${row.id}`}><Truncate className="max-w-[220px]">{formatValue(f, row)}</Truncate></Link></Th>

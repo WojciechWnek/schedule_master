@@ -2,6 +2,7 @@
 from datetime import date
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -90,6 +91,25 @@ def list_rows(
     names = _names(db)
     items = [res.row(db, obj, names) for obj in db.scalars(stmt.limit(page_size).offset(offset))]
     return {"items": items, "total": total, "page": page, "pages": pages, "page_size": page_size}
+
+
+class BulkIn(BaseModel):
+    action: str
+    ids: list[int] = Field(min_length=1, max_length=1000)
+
+
+@router.post("/{name}/bulk")
+def bulk(name: str, data: BulkIn, db: Session = Depends(get_db), me: User = Depends(require_admin)):
+    """One action on several rows, all or none: a row that refuses it (or is gone) leaves every row as it was."""
+    res = resource(name)
+    if data.action not in [a.name for a in res.actions]:
+        raise HTTPException(422, "Unknown action")
+    ids = list(dict.fromkeys(data.ids))
+    for object_id in ids:
+        res.act(db, data.action, _get(db, res, object_id), me)
+        db.flush()  # the session doesn't flush by itself, and later rows must see this one's change
+    _commit(db)
+    return {"changed": len(ids)}
 
 
 @router.get("/{name}/{object_id}")

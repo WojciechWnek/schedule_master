@@ -60,7 +60,19 @@ def parse(schema: type[BaseModel], data: dict, fields: list[Field]) -> BaseModel
         raise HTTPException(422, errors) from None
 
 
+@dataclass
+class Action:
+    """Something done to several chosen rows at once."""
+    name: str
+    label: str
+    destructive: bool = False
+
+
+DELETE = Action("delete", "Delete", destructive=True)
+
+
 class Resource:
+    actions: list[Action] = [DELETE]
     name: str
     label: str
     label_plural: str
@@ -70,7 +82,7 @@ class Resource:
     def meta(self, db: Session) -> dict:
         return {"name": self.name, "label": self.label, "label_plural": self.label_plural,
                 "count": db.scalar(select(func.count()).select_from(self.model)),
-                "fields": [f.meta() for f in self.fields]}
+                "fields": [f.meta() for f in self.fields], "actions": [asdict(a) for a in self.actions]}
 
     def label_of(self, db: Session, obj) -> str:
         return obj.name
@@ -132,6 +144,12 @@ class Resource:
     def delete(self, db: Session, obj, actor: User) -> None:
         db.delete(obj)
 
+    def act(self, db: Session, action: str, obj, actor: User) -> None:
+        """One row's part of a bulk action."""
+        if action != DELETE.name:
+            raise NotImplementedError
+        self.delete(db, obj, actor)
+
 
 class Users(Resource):
     name, label, label_plural, model = "users", "User", "Users", User
@@ -150,6 +168,22 @@ class Users(Resource):
         Field("default_days", "Set days", "days", in_list=False, group="Set by a manager"),
         Field("default_location_ids", "Set locations", "refs", in_list=False, ref="locations", group="Set by a manager"),
     ]
+
+    actions = [Action("activate", "Activate"), Action("deactivate", "Deactivate"), Action("sign_out", "Sign out everywhere"), DELETE]
+
+    def act(self, db, action, obj, actor):
+        if action == "activate":
+            obj.is_active = True
+        elif action == "deactivate":
+            if obj.id == actor.id:
+                raise HTTPException(400, "You cannot deactivate yourself")
+            obj.is_active = False
+        elif action == "sign_out":
+            if obj.id == actor.id:
+                raise HTTPException(400, "Use Sign out to end your own session")
+            obj.token_version += 1
+        else:
+            super().act(db, action, obj, actor)
 
     def search(self, stmt, q):
         return stmt.where(or_(_like(User.name, q), _like(User.email, q)))
@@ -215,6 +249,14 @@ class Shifts(Resource):
         Field("published", "Published", "bool", sortable=True, filterable=True),
         Field("created_by", "Created by", "ref", in_list=False, ref="users", filterable=True, edit_only=True),
     ]
+
+    actions = [Action("publish", "Publish"), Action("unpublish", "Unpublish"), DELETE]
+
+    def act(self, db, action, obj, actor):
+        if action in ("publish", "unpublish"):
+            obj.published = action == "publish"
+        else:
+            super().act(db, action, obj, actor)
 
     def label_of(self, db, obj):
         who = db.get(User, obj.employee_id)
