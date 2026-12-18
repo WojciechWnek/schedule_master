@@ -1,7 +1,7 @@
 import pytest
 from sqlalchemy import select
 
-from app.models import User
+from app.models import Role, User
 
 from .conftest import Session, login
 
@@ -15,11 +15,11 @@ def _by_email(email):
 def admin(client):
     """Boss is the admin; a second manager exists to check what a plain manager can't do."""
     with Session() as db:
-        db.scalar(select(User).where(User.email == "boss@x.com")).is_admin = True
+        db.scalar(select(User).where(User.email == "boss@x.com")).role = Role.admin
         db.commit()
     headers = login(client, "boss@x.com")
     r = client.post("/users", headers=headers, json={"email": "mgr@x.com", "name": "Mgr", "password": "password1", "role": "manager"})
-    assert r.status_code == 201 and r.json()["is_admin"] is False
+    assert r.status_code == 201
     return headers
 
 
@@ -29,15 +29,32 @@ def test_managers_cannot_take_over_an_admin(client, admin):
     for body in ({"password": "stolen-password"}, {"is_active": False}, {"role": "employee"}, {"name": "x"}):
         assert client.patch(f"/users/{boss}", headers=manager, json=body).status_code == 403, body
     assert client.delete(f"/users/{boss}", headers=manager).status_code == 403
-    assert client.get("/auth/me", headers=admin).json()["is_admin"] is True
+    assert client.get("/auth/me", headers=admin).json()["role"] == "admin"
 
 
-def test_admin_flag_cannot_be_set_through_ordinary_endpoints(client, admin):
+def test_only_an_admin_can_make_an_admin(client, admin):
+    manager = login(client, "mgr@x.com")
+    emp, mgr = _by_email("emp@x.com").id, _by_email("mgr@x.com").id
+    boss2 = {"email": "boss2@x.com", "name": "B", "password": "password1", "role": "admin"}
+    assert client.post("/users", headers=manager, json=boss2).status_code == 403
+    assert client.patch(f"/users/{emp}", headers=manager, json={"role": "admin"}).status_code == 403
+    assert client.patch(f"/users/{mgr}", headers=manager, json={"role": "admin"}).status_code == 400  # not yourself
+    r = client.post("/auth/register", json={"email": "new@x.com", "name": "N", "password": "password1", "role": "admin"})
+    assert r.status_code == 201 and r.json()["role"] == "employee"
+    assert client.patch(f"/users/{emp}", headers=admin, json={"role": "admin"}).json()["role"] == "admin"
+    assert client.get("/admin", headers=login(client, "emp@x.com")).status_code == 200
+
+
+def test_an_admin_can_do_what_a_manager_can(client, admin):
     emp = _by_email("emp@x.com").id
-    assert client.patch(f"/users/{emp}", headers=admin, json={"is_admin": True}).status_code == 200
-    r = client.post("/auth/register", json={"email": "new@x.com", "name": "N", "password": "password1", "is_admin": True})
-    assert r.status_code == 201 and r.json()["is_admin"] is False
-    assert _by_email("emp@x.com").is_admin is False
+    assert client.get("/users/search", headers=admin).status_code == 200
+    shift = {"employee_id": emp, "start": "2030-01-07T08:00:00Z", "end": "2030-01-07T16:00:00Z"}
+    assert client.post("/shifts", headers=admin, json=shift).status_code == 201
+    # drafts included, everyone's
+    window = {"from": "2030-01-07T00:00:00Z", "to": "2030-01-08T00:00:00Z"}
+    assert len(client.get("/shifts", headers=admin, params=window).json()) == 1
+    assert client.post("/locations", headers=admin, json={"name": "Quay"}).status_code == 201
+    assert len(client.get("/users", headers=admin).json()) > 1
 
 
 def test_only_admins_reach_the_panel(client, admin):
@@ -70,7 +87,6 @@ def test_admin_user_crud(client, admin):
     r = client.post("/admin/users", headers=admin, json={**body, "email": "bad", "name": " "})
     assert r.status_code == 422 and any(e["msg"].startswith("Email:") for e in r.json()["detail"])
     assert client.put(f"/admin/users/{row['id']}", headers=admin, json={**body, "preferred_shift": 99}).status_code == 422
-    assert client.put(f"/admin/users/{row['id']}", headers=admin, json={**body, "is_admin": True}).status_code == 422
 
     # changing the email and password: the old sign-in stops working, the old token too
     old = login(client, "new@x.com")
@@ -82,8 +98,8 @@ def test_admin_user_crud(client, admin):
 
 def test_admin_cannot_lock_themselves_out(client, admin):
     boss = _by_email("boss@x.com").id
-    body = {"email": "boss@x.com", "name": "Boss", "role": "manager", "is_admin": True}
-    for change in ({"is_admin": False}, {"is_active": False}, {"password": "password2"}):
+    body = {"email": "boss@x.com", "name": "Boss", "role": "admin"}
+    for change in ({"role": "manager"}, {"is_active": False}, {"password": "password2"}):
         assert client.put(f"/admin/users/{boss}", headers=admin, json={**body, **change}).status_code == 400, change
     assert client.delete(f"/admin/users/{boss}", headers=admin).status_code == 400
     assert client.put(f"/admin/users/{boss}", headers=admin, json={**body, "name": "Chief"}).status_code == 200

@@ -4,7 +4,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { DragEvent, KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { api, ApiError, RowOrder, Shift, ShiftInput, User } from "../api";
+import { api, ApiError, RowOrder, Shift, ShiftInput, User, isManager } from "../api";
 import { useAuth } from "../auth";
 import AutoScheduleDialog from "../components/AutoScheduleDialog";
 import ConfirmButton from "../components/ConfirmButton";
@@ -49,7 +49,7 @@ interface Move { id: number; to: ShiftInput; from: ShiftInput; isUndo?: boolean 
 export default function Schedule() {
   const qc = useQueryClient();
   const { user } = useAuth();
-  const isManager = user?.role === "manager";
+  const manages = isManager(user);
   const [dialog, setDialog] = useState<DialogState | null>(null);
   // Week, order, page and limit live in the URL (?week=&order=&page=&limit=, as the Employees page does with its filters) and are sent to
   // the server, which sorts and pages the rows. A new week or order starts again at page 1.
@@ -61,7 +61,7 @@ export default function Schedule() {
   const requestedPage = parsePage(params);
   const limit = parseLimit(params);
   const filters = parseFilters(params);
-  const narrowed = isManager && (filters.search !== "" || activeFilterCount(filters) > 0);
+  const narrowed = manages && (filters.search !== "" || activeFilterCount(filters) > 0);
   const go = (o: RowOrder, n: number, replace: boolean, l: Limit = limit, week = weekStart, f = filters) => navigate({ search: scheduleQuery(week, o, n, l, f) }, { replace });
   const goToPage = (n: number, replace = false) => go(order, n, replace);
   const setOrder = (o: RowOrder) => go(o, 1, true);
@@ -207,7 +207,7 @@ export default function Schedule() {
           ))}
         </div>
         <ExportMenu busy={exportWeek.isPending} onExport={(kind) => exportWeek.mutate(kind)} />
-        {isManager && (
+        {manages && (
           <div className="flex basis-full flex-wrap items-center justify-end gap-2">
             {drafts > 0
               ? <Button disabled={weekBusy} onClick={() => publish.mutate(true)}>{publish.isPending ? "Publishing…" : `Publish ${drafts} draft shift${drafts === 1 ? "" : "s"}`}</Button>
@@ -231,7 +231,7 @@ export default function Schedule() {
         <LoadError className={cn(card, "mb-3")} message={`Couldn't load the schedule: ${loadError.message}`}
                    onRetry={() => { void rowsQ.refetch(); void usersQ.refetch(); void shiftsQ.refetch(); }} />
       )}
-      {isManager && <PeopleFilters filters={filters} onChange={setFilters} />}
+      {manages && <PeopleFilters filters={filters} onChange={setFilters} />}
       <div className={cn("overflow-x-auto", shiftsQ.isPlaceholderData && "opacity-55")} aria-busy={shiftsQ.isFetching}>
         <table className="w-full min-w-[960px] table-fixed border-collapse border border-ink phone:block phone:min-w-0 phone:border-0">
           <caption className="sr-only">Weekly schedule, {days[0].toLocaleDateString()} to {days[6].toLocaleDateString()}</caption>
@@ -254,8 +254,8 @@ export default function Schedule() {
                   const cell = segmentKey(u.id, di);
                   return (
                   <td key={+d} data-label={d.toLocaleDateString([], { weekday: "long" })}
-                      className={cn(CELL, isManager && "cursor-pointer hover:bg-cell-hover", dropCell === cell && "bg-shift outline-2 -outline-offset-4 outline-shift-edge outline-dashed")}
-                      onClick={() => isManager && setDialog({ employeeId: u.id, date: d })}
+                      className={cn(CELL, manages && "cursor-pointer hover:bg-cell-hover", dropCell === cell && "bg-shift outline-2 -outline-offset-4 outline-shift-edge outline-dashed")}
+                      onClick={() => manages && setDialog({ employeeId: u.id, date: d })}
                       onDragEnter={(e) => dragOver(e, u, cell)}
                       onDragOver={(e) => dragOver(e, u, cell)}
                       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropCell((c) => (c === cell ? null : c)); }}
@@ -265,27 +265,27 @@ export default function Schedule() {
                       const label = `${u.name}, ${longDay(d)}, ${hm(s.start)} to ${hm(s.end)}${s.position ? `, ${s.position}` : ""}`;
                       const open = () => openShift(u, seg);
                       return (
-                        <ShiftBlock key={`${s.id}-${di}`} draft={isManager && !s.published}
+                        <ShiftBlock key={`${s.id}-${di}`} draft={manages && !s.published}
                              at={dayFrac(seg.start, d) * 100} width={Math.max(2, dayFrac(seg.end, seg.start) * 100)}
-                             className={cn(isManager && "cursor-pointer", isManager && !weekBusy && "cursor-grab")}
+                             className={cn(manages && "cursor-pointer", manages && !weekBusy && "cursor-grab")}
                              title={s.position || undefined}
-                             {...(isManager ? { role: "button", tabIndex: 0, "aria-label": `Edit shift: ${label}${s.published ? "" : ", draft, not visible to employees"}`, onKeyDown: onActivate(open) } : {})}
-                             draggable={isManager && !weekBusy}
+                             {...(manages ? { role: "button", tabIndex: 0, "aria-label": `Edit shift: ${label}${s.published ? "" : ", draft, not visible to employees"}`, onKeyDown: onActivate(open) } : {})}
+                             draggable={manages && !weekBusy}
                              onDragStart={(e) => {
                                e.dataTransfer.effectAllowed = "move";
                                e.dataTransfer.setData("text/plain", label); // Firefox won't start a drag without data
                                dragged.current = { shift: s, dayIndex: di };
                              }}
                              onDragEnd={() => { dragged.current = null; setDropCell(null); }}
-                             onClick={(e) => { e.stopPropagation(); if (isManager) open(); }}>
+                             onClick={(e) => { e.stopPropagation(); if (manages) open(); }}>
                           {hm(s.start)}–{hm(s.end)}
                           {(seg.fromPrev || seg.toNext) && <small className={SUB}>{seg.fromPrev ? "from previous day" : "continues next day"}</small>}
                           {s.position && <small className={SUB}><Truncate>{s.position}</Truncate></small>}
-                          {isManager && !s.published && <small className="block text-[10px] font-bold tracking-[0.06em] text-ink uppercase">Draft</small>}
+                          {manages && !s.published && <small className="block text-[10px] font-bold tracking-[0.06em] text-ink uppercase">Draft</small>}
                         </ShiftBlock>
                       );
                     })}
-                    {isManager && <button type="button" className="sr-only focus-visible:not-sr-only focus-visible:absolute focus-visible:right-1 focus-visible:bottom-1 focus-visible:border focus-visible:border-ink focus-visible:bg-sheet focus-visible:px-2" aria-label={`Add shift for ${u.name} on ${longDay(d)}`}
+                    {manages && <button type="button" className="sr-only focus-visible:not-sr-only focus-visible:absolute focus-visible:right-1 focus-visible:bottom-1 focus-visible:border focus-visible:border-ink focus-visible:bg-sheet focus-visible:px-2" aria-label={`Add shift for ${u.name} on ${longDay(d)}`}
                                           onClick={(e) => { e.stopPropagation(); setDialog({ employeeId: u.id, date: d }); }}>+</button>}
                   </td>
                   );

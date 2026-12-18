@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import { ReactNode } from "react";
 import { Navigate, NavLink, Route, Routes } from "react-router-dom";
+import { isManager } from "./api";
 import { useAuth } from "./auth";
 import Account from "./pages/Account";
 import AdminForm from "./pages/admin/AdminForm";
@@ -28,8 +29,8 @@ function Protected({ children, manager, admin }: { children: ReactNode; manager?
   const { user, loading } = useAuth();
   if (loading) return <Loading className="text-center text-base" />;
   if (!user) return <Navigate to="/login" replace />;
-  if (manager && user.role !== "manager") return <Navigate to="/" replace />;
-  if (admin && !user.is_admin) return <Navigate to="/" replace />;
+  if (manager && !isManager(user)) return <Navigate to="/" replace />;
+  if (admin && user.role !== "admin") return <Navigate to="/" replace />;
   return <>{children}</>;
 }
 
@@ -54,9 +55,9 @@ export default function App() {
             <NavLink to="/" end className={navClass}>Schedule</NavLink>
             <NavLink to="/preferences" className={navClass}>My preferences</NavLink>
             <NavLink to="/account" className={navClass}>Account</NavLink>
-            {user.role === "manager" && <NavLink to="/employees" className={navClass}>Employees</NavLink>}
-            {user.role === "manager" && <NavLink to="/settings" className={navClass}>Settings</NavLink>}
-            {user.is_admin && <NavLink to="/admin" className={navClass}>Admin</NavLink>}
+            {isManager(user) && <NavLink to="/employees" className={navClass}>Employees</NavLink>}
+            {isManager(user) && <NavLink to="/settings" className={navClass}>Settings</NavLink>}
+            {user.role === "admin" && <NavLink to="/admin" className={navClass}>Admin</NavLink>}
           </nav>
           <span className="flex-1" />
           <span className="flex min-w-0 text-sm text-muted-foreground"><Truncate className="max-w-[220px]">{user.name}</Truncate>, {user.role}</span>

@@ -37,7 +37,7 @@ def list_users(
     user: User = Depends(current_user),
 ):
     # Employees only see themselves; managers see everyone.
-    if user.role == Role.manager:
+    if user.is_manager:
         return db.scalars(select(User).order_by(User.name, User.id).limit(limit).offset(offset)).all()
     return [user]
 
@@ -112,7 +112,7 @@ def schedule_rows(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "from/to must include a timezone offset")
     if to - from_ > timedelta(days=settings.max_shift_query_days):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"from/to window may not exceed {settings.max_shift_query_days} days")
-    if user.role != Role.manager:
+    if not user.is_manager:
         return SchedulePage(items=[UserOut.model_validate(user)], total=1, page=1, pages=1, page_size=_paginate(1, 1, limit)[2])
 
     works = select(Shift.employee_id).where(Shift.start < to, Shift.end > from_)
@@ -199,8 +199,9 @@ def search_users(
     return EmployeePage(items=items, total=total, page=page, pages=pages, page_size=page_size)
 
 
-@router.post("", response_model=UserOut, status_code=201, dependencies=[Depends(require_manager)])
-def create_user(data: UserCreate, db: Session = Depends(get_db)):
+@router.post("", response_model=UserOut, status_code=201)
+def create_user(data: UserCreate, db: Session = Depends(get_db), me: User = Depends(require_manager)):
+    _check_may_grant(data.role, me)
     email = data.email.lower()
     if db.scalar(select(User).where(User.email == email)):
         raise HTTPException(status.HTTP_409_CONFLICT, "Email already registered")
@@ -244,7 +245,7 @@ def set_defaults(user_id: int, data: DefaultsIn, db: Session = Depends(get_db)):
 @router.put("/{user_id}/preferences", response_model=UserOut)
 def set_preferences(user_id: int, data: PreferencesIn, db: Session = Depends(get_db), me: User = Depends(current_user)):
     # Employees may edit only their own preferences; managers may edit anyone's.
-    if me.role != Role.manager and me.id != user_id:
+    if not me.is_manager and me.id != user_id:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "You can only edit your own preferences")
     user = db.get(User, user_id)
     if not user:
@@ -263,16 +264,20 @@ def _protect_admin(user: User, me: User) -> None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only an admin can change an admin's account")
 
 
+def _check_may_grant(role: Role | None, me: User) -> None:
+    if role == Role.admin and not me.is_admin:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only an admin can make someone an admin")
+
+
 @router.patch("/{user_id}", response_model=UserOut)
 def update_user(user_id: int, data: UserUpdate, db: Session = Depends(get_db), me: User = Depends(require_manager)):
     user = db.get(User, user_id)
     if not user:
         raise HTTPException(404, "User not found")
-    if user.id == me.id and (data.role == Role.employee or data.is_active is False):
-        raise HTTPException(400, "You cannot demote or deactivate yourself")
+    if user.id == me.id and (data.role not in (None, me.role) or data.is_active is False):
+        raise HTTPException(400, "You cannot change your own role or deactivate yourself")
     _protect_admin(user, me)
-    if user.is_admin and data.role == Role.employee:
-        raise HTTPException(400, "Remove admin access in the admin panel before changing this role")
+    _check_may_grant(data.role, me)
     if data.name is not None:
         user.name = data.name
     if data.password is not None:

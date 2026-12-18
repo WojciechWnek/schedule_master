@@ -160,7 +160,6 @@ class Users(Resource):
         Field("role", "Role", "choice", required=True, sortable=True, filterable=True, choices=[r.value for r in Role],
               default=Role.employee.value),
         Field("is_active", "Active", "bool", sortable=True, filterable=True, default=True),
-        Field("is_admin", "Admin", "bool", sortable=True, filterable=True),
         Field("preferred_shift", "Preferred shift", "ref", in_list=False, ref="shift_types", group="Their preferences"),
         Field("preferred_days", "Preferred days", "days", in_list=False, group="Their preferences"),
         Field("preferred_location_ids", "Preferred locations", "refs", in_list=False, ref="locations", group="Their preferences"),
@@ -194,11 +193,9 @@ class Users(Resource):
         if other := db.scalar(select(User).where(User.email == email)):
             if obj is None or other.id != obj.id:
                 raise HTTPException(409, "Email already registered")
-        if d.is_admin and d.role != Role.manager:
-            raise HTTPException(422, "An admin must also be a manager")
         if obj is not None and obj.id == actor.id:
-            if not (d.is_admin and d.is_active):
-                raise HTTPException(400, "You cannot remove your own admin access or deactivate yourself")
+            if d.role != Role.admin or not d.is_active:
+                raise HTTPException(400, "You cannot change your own role or deactivate yourself")
             if d.password:
                 raise HTTPException(400, "Change your own password on the Account page")
         if obj is None and not d.password:

@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from ..config import settings
 from ..db import get_db
 from ..deps import current_user, require_manager
-from ..models import Role, Shift, User
+from ..models import Shift, User
 from ..schemas import (
     AutoScheduleIn,
     AutoScheduleOut,
@@ -67,7 +67,7 @@ def _visible_shifts(db: Session, user: User, from_: datetime, to: datetime, empl
     if to - from_ > timedelta(days=settings.max_shift_query_days):
         raise HTTPException(422, f"from/to window may not exceed {settings.max_shift_query_days} days")
     stmt = select(Shift).where(Shift.start < to, Shift.end > from_).order_by(Shift.start, Shift.id)
-    if user.role != Role.manager:
+    if not user.is_manager:
         # employees see only their own shifts, and only once the manager has published them
         stmt = stmt.where(Shift.employee_id == user.id, Shift.published.is_(True))
     elif employee_id is not None:
@@ -95,7 +95,7 @@ def list_shifts(
     user: User = Depends(current_user),
 ):
     shifts = _visible_shifts(db, user, from_, to, employee_id)
-    warnings = warnings_for_shifts(db, shifts, published_only=user.role != Role.manager)
+    warnings = warnings_for_shifts(db, shifts, published_only=not user.is_manager)
     outs = []
     for sh in shifts:
         out = ShiftOut.model_validate(sh)
@@ -114,7 +114,7 @@ def export_csv(
 ):
     """The same shifts the grid shows for this range, as CSV, with times in the offset of `from`."""
     shifts = _visible_shifts(db, user, from_, to, employee_id)
-    body = shifts_csv(_export_rows(db, shifts), from_.tzinfo, include_status=user.role == Role.manager)
+    body = shifts_csv(_export_rows(db, shifts), from_.tzinfo, include_status=user.is_manager)
     # the BOM makes Excel read the file as UTF-8, so accented names survive
     return _download("\ufeff" + body, "text/csv; charset=utf-8", f"schedule-{from_:%Y-%m-%d}.csv")
 
@@ -129,7 +129,7 @@ def export_ics(
 ):
     """The same shifts as an iCalendar file to import into a calendar app (events use UTC, so they land at the right time)."""
     shifts = _visible_shifts(db, user, from_, to, employee_id)
-    body = shifts_ics(_export_rows(db, shifts), for_manager=user.role == Role.manager)
+    body = shifts_ics(_export_rows(db, shifts), for_manager=user.is_manager)
     return _download(body, "text/calendar; charset=utf-8", f"schedule-{from_:%Y-%m-%d}.ics")
 
 

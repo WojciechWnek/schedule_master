@@ -24,7 +24,6 @@ class UserOut(BaseModel):
     name: str
     role: Role
     is_active: bool
-    is_admin: bool = False
     preferred_shift: int | None = None
     preferred_days: list[int] | None = None
     preferred_location_ids: list[int] | None = None
@@ -299,7 +298,6 @@ class AdminUserIn(BaseModel):
     password: Password | None = None
     role: Role = Role.employee
     is_active: bool = True
-    is_admin: bool = False
     preferred_shift: int | None = None
     preferred_days: Weekdays = None
     preferred_location_ids: LocationIds = None

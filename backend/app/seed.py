@@ -7,6 +7,7 @@ from .security import hash_password
 
 # Demo employees for local dev. Change the password outside local dev.
 DEMO_PASSWORD = "password123"
+DEMO_MANAGER = ("lead@example.com", "Martha Lead")  # a manager without the admin panel
 # (email, name, preferred shift: 1st or 2nd of the day, preferred days Mon=0..Sun=6)
 DEMO_EMPLOYEES = [
     ("alice@example.com", "Alice Johnson", 1, [0, 1, 2, 3, 4]),
@@ -37,13 +38,17 @@ MOCK_EMPLOYEES = [
 def main() -> None:
     manager_email = settings.seed_manager_email.lower()  # login lower-cases the email it is given
     with SessionLocal() as db:
-        if not db.scalar(select(User).where(User.role == Role.manager)):
-            db.add(User(email=manager_email, name="Manager",
-                        hashed_password=hash_password(settings.seed_manager_password), role=Role.manager, is_admin=True))
-            print(f"Seeded manager {manager_email}")
+        if not db.scalar(select(User).where(User.role.in_([Role.manager, Role.admin]))):
+            db.add(User(email=manager_email, name="Admin",
+                        hashed_password=hash_password(settings.seed_manager_password), role=Role.admin))
+            print(f"Seeded admin {manager_email}")
         if not settings.seed_demo_data:
             db.commit()
             return
+        email, name = DEMO_MANAGER
+        if not db.scalar(select(User).where(User.email == email)):
+            db.add(User(email=email, name=name, hashed_password=hash_password(DEMO_PASSWORD), role=Role.manager))
+            print(f"Seeded manager {email}")
         for loc in DEMO_LOCATIONS:
             if not db.scalar(select(Location).where(Location.name == loc)):
                 db.add(Location(name=loc))

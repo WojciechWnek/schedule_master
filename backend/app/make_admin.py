@@ -12,7 +12,7 @@ def main(email: str) -> None:
         user = db.scalar(select(User).where(User.email == email.lower()))
         if not user:
             sys.exit(f"No account with email {email}")
-        user.is_admin, user.role, user.is_active = True, Role.manager, True
+        user.role, user.is_active = Role.admin, True
         db.commit()
     print(f"{email} is now an admin")
 

@@ -24,17 +24,20 @@ Created by `python -m app.seed` (also run on startup in Docker). Change these pa
 
 | Role | Email | Password |
 |---|---|---|
-| Manager | `manager@example.com` | `manager123` (defaults from `.env.example`) |
+| Admin | `manager@example.com` | `manager123` (defaults from `.env.example`) |
+| Manager | `lead@example.com` | `password123` |
 | Employee | `alice@example.com` | `password123` |
 | Employee | `bob@example.com` | `password123` |
 | Employee | `carol@example.com` | `password123` |
 | Employee | `dave@example.com` | `password123` |
 
-The manager credentials follow `SEED_MANAGER_EMAIL` / `SEED_MANAGER_PASSWORD` in your `.env`. Demo locations (Downtown, Airport, Warehouse) are seeded too.
+The admin's credentials follow `SEED_MANAGER_EMAIL` / `SEED_MANAGER_PASSWORD` in your `.env`. Demo locations (Downtown, Airport, Warehouse) are seeded too.
 
 ## Roles
+Each role can do everything the one below it can.
+- **Admin**: everything a manager does, plus the [admin panel](#admin-panel). Only an admin can make someone an admin or change an admin's account.
 - **Manager**: manage people, shifts and locations, create/edit/delete shifts in the weekly grid, and auto-schedule a week.
-- **Employee**: read-only view of their own *published* shifts, plus their own scheduling preferences (preferred shift, any number of working days and locations).
+- **Employee**: read-only view of their own *published* shifts. The only things they can change are their own preferences (preferred shift, any number of working days and locations), display name and password.
 - Anyone can sign up from the landing page; self-registered accounts are always employees.
 - Everyone can change their display name and password under **Account**. Changing a password signs the account out on every other device (a manager resetting someone's password does the same).
 
@@ -45,9 +48,9 @@ On the **Employees** page, **Edit** sets a person's shift, working days and loca
 The **Settings** tab (managers) adds, edits and deletes **shifts** (name, start and end; an earlier end means the next day) and **locations**. Changing or deleting a shift never alters what is already on the calendar; deleting one clears it from people's preferences.
 
 ## Admin panel
-Accounts with admin access get an **Admin** tab: lists and forms for every user, shift, shift type and location, in the manner of Django admin. An admin can change anything there, including emails, passwords, roles, who else is an admin, and a shift's publication or author; search, filter and sort the lists; act on many rows at once; and see a **History** of every change made in the panel. The database's own rules still apply (unique names and emails, no overlapping shifts, a shift ends after it starts), and you can't remove your own admin access.
+Admins get an **Admin** tab: lists and forms for every user, shift, shift type and location, in the manner of Django admin. They can change anything there, including emails, passwords, roles, and a shift's publication or author; search, filter and sort the lists; act on many rows at once; and see a **History** of every change made in the panel. The database's own rules still apply (unique names and emails, no overlapping shifts, a shift ends after it starts), and you can't change your own role or deactivate yourself.
 
-On an existing database the first active manager becomes the admin; a fresh one seeds the manager as admin. To give someone else access, tick **Admin** on their account in the panel, or run `docker compose exec backend python -m app.make_admin someone@example.com`.
+On an existing database the first active manager becomes the admin; a fresh one seeds `SEED_MANAGER_EMAIL` as the admin. To make someone else an admin, set their role in the panel, or run `docker compose exec backend python -m app.make_admin someone@example.com`.
 
 ## Exporting
 Everyone has **Export CSV** and **Add to calendar (.ics)** buttons above the grid for the week on screen. Managers get every shift (CSV includes Draft/Published); employees get only their own published shifts. Times in the CSV are in your local time; the calendar file stores UTC so events land at the right time in any calendar app, and re-importing updates events instead of duplicating them.

@@ -126,7 +126,7 @@ export default function Employees() {
               <Td>
                 <RowActions>
                   {u.role === "employee" && <EditDefaultsDialog user={u} defaults={d} shiftTypes={shiftTypes} />}
-                  {u.id !== me?.id && <>
+                  {u.id !== me?.id && (u.role !== "admin" || me?.role === "admin") && <>
                     <IconButton tooltip={u.is_active ? "Deactivate" : "Activate"} disabled={rowBusy} aria-label={`${u.is_active ? "Deactivate" : "Activate"} ${u.name}`} onClick={() => toggle.mutate({ id: u.id, active: !u.is_active })}>
                       {u.is_active ? <UserX aria-hidden="true" /> : <UserCheck aria-hidden="true" />}
                     </IconButton>
