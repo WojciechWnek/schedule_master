@@ -44,6 +44,11 @@ On the **Employees** page, **Edit** sets a person's shift, working days and loca
 ## Settings
 The **Settings** tab (managers) adds, edits and deletes **shifts** (name, start and end; an earlier end means the next day) and **locations**. Changing or deleting a shift never alters what is already on the calendar; deleting one clears it from people's preferences.
 
+## Admin panel
+Accounts with admin access get an **Admin** tab: lists and forms for every user, shift, shift type and location, in the manner of Django admin. An admin can change anything there, including emails, passwords, roles, who else is an admin, and a shift's publication or author; search, filter and sort the lists; act on many rows at once; and see a **History** of every change made in the panel. The database's own rules still apply (unique names and emails, no overlapping shifts, a shift ends after it starts), and you can't remove your own admin access.
+
+On an existing database the first active manager becomes the admin; a fresh one seeds the manager as admin. To give someone else access, tick **Admin** on their account in the panel, or run `docker compose exec backend python -m app.make_admin someone@example.com`.
+
 ## Exporting
 Everyone has **Export CSV** and **Add to calendar (.ics)** buttons above the grid for the week on screen. Managers get every shift (CSV includes Draft/Published); employees get only their own published shifts. Times in the CSV are in your local time; the calendar file stores UTC so events land at the right time in any calendar app, and re-importing updates events instead of duplicating them.
 

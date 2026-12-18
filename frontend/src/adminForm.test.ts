@@ -11,7 +11,7 @@ describe("admin forms", () => {
   it("starts a new row from the fields' defaults and leaves empty things out", () => {
     const values = toForm(fields);
     expect(values).toEqual({ name: "", password: "", active: true, shift: null, days: [], start: { date: "", time: "09:00" } });
-    expect(fromForm(fields, values)).toEqual({ name: "", active: true, days: [], start: null });
+    expect(fromForm(fields, values)).toEqual({ name: "", active: true, shift: null, days: [], start: null });
   });
 
   it("keeps the instant of a date and time through the form", () => {

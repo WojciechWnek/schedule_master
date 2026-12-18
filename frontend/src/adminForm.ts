@@ -59,7 +59,7 @@ export function fromForm(fields: AdminField[], values: FormValues): Record<strin
     else if (f.kind === "datetime") {
       const { date, time } = v as { date: string; time: string };
       out[f.name] = date ? toOffsetISO(new Date(`${date}T${time}`)) : null;
-    } else if (v !== null) out[f.name] = v; // an empty reference is left out, so the server's default applies
+    } else if (v !== null || !f.required) out[f.name] = v; // null clears a reference; a missing required one reads "Field required"
   }
   return out;
 }
