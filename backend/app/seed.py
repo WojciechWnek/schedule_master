@@ -39,7 +39,7 @@ def main() -> None:
     with SessionLocal() as db:
         if not db.scalar(select(User).where(User.role == Role.manager)):
             db.add(User(email=manager_email, name="Manager",
-                        hashed_password=hash_password(settings.seed_manager_password), role=Role.manager))
+                        hashed_password=hash_password(settings.seed_manager_password), role=Role.manager, is_admin=True))
             print(f"Seeded manager {manager_email}")
         if not settings.seed_demo_data:
             db.commit()

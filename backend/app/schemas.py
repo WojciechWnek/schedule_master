@@ -24,6 +24,7 @@ class UserOut(BaseModel):
     name: str
     role: Role
     is_active: bool
+    is_admin: bool = False
     preferred_shift: int | None = None
     preferred_days: list[int] | None = None
     preferred_location_ids: list[int] | None = None

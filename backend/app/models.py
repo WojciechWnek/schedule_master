@@ -1,7 +1,7 @@
 import enum
 from datetime import datetime
 
-from sqlalchemy import JSON, CheckConstraint, DateTime, Enum, ForeignKey, Index, String, true
+from sqlalchemy import JSON, CheckConstraint, DateTime, Enum, ForeignKey, Index, String, false, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -43,6 +43,8 @@ class User(Base):
     hashed_password: Mapped[str] = mapped_column(String(255))
     role: Mapped[Role] = mapped_column(Enum(Role, name="role"), default=Role.employee)
     is_active: Mapped[bool] = mapped_column(default=True)
+    # May use the admin panel (/admin), which can change anything. An admin is always also a manager.
+    is_admin: Mapped[bool] = mapped_column(default=False, server_default=false())
     # Carried in every JWT; bumped when the password changes or is reset, which signs the user out everywhere else.
     token_version: Mapped[int] = mapped_column(default=0, server_default="0")
     # Scheduling preferences (null = not set). Shift is a shift_types id;

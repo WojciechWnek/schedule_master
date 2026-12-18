@@ -256,6 +256,12 @@ def set_preferences(user_id: int, data: PreferencesIn, db: Session = Depends(get
     return user
 
 
+def _protect_admin(user: User, me: User) -> None:
+    """Resetting, deactivating or deleting an admin would let a manager take their place."""
+    if user.is_admin and not me.is_admin:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only an admin can change an admin's account")
+
+
 @router.patch("/{user_id}", response_model=UserOut)
 def update_user(user_id: int, data: UserUpdate, db: Session = Depends(get_db), me: User = Depends(require_manager)):
     user = db.get(User, user_id)
@@ -263,6 +269,9 @@ def update_user(user_id: int, data: UserUpdate, db: Session = Depends(get_db), m
         raise HTTPException(404, "User not found")
     if user.id == me.id and (data.role == Role.employee or data.is_active is False):
         raise HTTPException(400, "You cannot demote or deactivate yourself")
+    _protect_admin(user, me)
+    if user.is_admin and data.role == Role.employee:
+        raise HTTPException(400, "Remove admin access in the admin panel before changing this role")
     if data.name is not None:
         user.name = data.name
     if data.password is not None:
@@ -283,6 +292,7 @@ def delete_user(user_id: int, db: Session = Depends(get_db), me: User = Depends(
         raise HTTPException(404, "User not found")
     if user.id == me.id:
         raise HTTPException(400, "You cannot delete yourself")
+    _protect_admin(user, me)
     # Remove their shifts and clear authorship explicitly (don't rely on the FKs' ON DELETE rules;
     # SQLite doesn't enforce FKs, which would leave orphaned shifts in a local run).
     db.execute(delete(Shift).where(Shift.employee_id == user_id))

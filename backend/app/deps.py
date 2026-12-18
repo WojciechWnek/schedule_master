@@ -22,3 +22,9 @@ def require_manager(user: User = Depends(current_user)) -> User:
     if user.role != Role.manager:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Manager role required")
     return user
+
+
+def require_admin(user: User = Depends(current_user)) -> User:
+    if not user.is_admin or user.role != Role.manager:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Admin access required")
+    return user
