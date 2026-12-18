@@ -90,3 +90,18 @@ class Shift(Base):
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
 
     employee: Mapped[User] = relationship(foreign_keys=[employee_id])
+
+
+class AdminLog(Base):
+    """One change made through the admin panel. No foreign keys: it outlives what it mentions."""
+    __tablename__ = "admin_log"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    actor_id: Mapped[int]
+    actor_name: Mapped[str] = mapped_column(String(120))
+    action: Mapped[str] = mapped_column(String(20))  # add, change, delete, or a bulk action's name
+    model: Mapped[str] = mapped_column(String(30))
+    object_id: Mapped[int]
+    object_label: Mapped[str] = mapped_column(String(255))
+    changes: Mapped[list[dict]] = mapped_column(JSON)  # [{field, before, after}]; a note has only its field

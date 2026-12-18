@@ -118,7 +118,7 @@ def test_admin_shifts_search_filter_sort_and_delete(client, admin):
     assert ids("sort=start&limit=1&page=2") == [b]
     assert client.get("/admin/shifts?sort=hashed_password", headers=admin).status_code == 422
 
-    assert client.get(f"/admin/users/{emp}", headers=admin).json()["related"] == ["1 of their shifts will be deleted"]
+    assert client.get(f"/admin/users/{emp}", headers=admin).json()["related"] == ["Also deletes 1 of their shifts"]
     assert client.delete(f"/admin/users/{emp}", headers=admin).status_code == 204
     assert ids("") == [b]
     assert client.delete(f"/admin/shifts/{b}", headers=admin).status_code == 204
@@ -133,7 +133,7 @@ def test_admin_shift_types_and_locations(client, admin):
     place = client.post("/admin/locations", headers=admin, json={"name": "Pier"}).json()["id"]
     user = {"email": "emp@x.com", "name": "Emp", "preferred_shift": night, "preferred_location_ids": [place]}
     assert client.put(f"/admin/users/{emp}", headers=admin, json=user).status_code == 200
-    assert client.get(f"/admin/shift_types/{night}", headers=admin).json()["related"] == ["1 people will lose it as their shift"]
+    assert client.get(f"/admin/shift_types/{night}", headers=admin).json()["related"] == ["Cleared as the shift of 1 people"]
     assert client.delete(f"/admin/shift_types/{night}", headers=admin).status_code == 204
     assert client.delete(f"/admin/locations/{place}", headers=admin).status_code == 204
     after = _by_email("emp@x.com")
@@ -165,3 +165,26 @@ def test_admin_bulk_actions_are_all_or_nothing(client, admin):
     assert client.get("/admin/shifts", headers=admin).json()["total"] == 0
     places = [client.post("/admin/locations", headers=admin, json={"name": n}).json()["id"] for n in ("A", "B")]
     assert bulk("locations", "delete", places).json() == {"changed": 2}
+
+
+def test_admin_changes_are_logged(client, admin):
+    emp = _by_email("emp@x.com").id
+    place = client.post("/admin/locations", headers=admin, json={"name": "Dock"}).json()["id"]
+    user = {"email": "emp@x.com", "name": "Emp", "password": "password9", "preferred_location_ids": [place]}
+    assert client.put(f"/admin/users/{emp}", headers=admin, json=user).status_code == 200
+    assert client.put(f"/admin/users/{emp}", headers=admin, json={**user, "email": "boss@x.com"}).status_code == 409
+    assert client.post("/admin/users/bulk", headers=admin, json={"action": "deactivate", "ids": [emp]}).status_code == 200
+    assert client.delete(f"/admin/locations/{place}", headers=admin).status_code == 204
+
+    log = client.get("/admin/log", headers=admin).json()
+    assert [(e["action"], e["model"]) for e in log["items"]] == [
+        ("delete", "locations"), ("deactivate", "users"), ("change", "users"), ("add", "locations")]  # the 409 left nothing
+    deleted, deactivated, changed, added = log["items"]
+    assert added["changes"] == [{"field": "Name", "before": None, "after": "Dock"}] and added["actor"] == "Boss"
+    assert changed["changes"] == [{"field": "Preferred locations", "before": "—", "after": "Dock"},
+                                  {"field": "Password changed", "before": None, "after": None}]
+    assert deactivated["changes"] == [{"field": "Active", "before": "Yes", "after": "No"}]
+    assert deleted["label"] == "Dock" and deleted["changes"][0]["field"] == "Removed from 1 people"
+    assert "password9" not in str(log)
+    assert client.get("/admin/log?model=users&limit=1&page=2", headers=admin).json()["items"][0]["action"] == "change"
+    assert client.get("/admin/log", headers=login(client, "mgr@x.com")).status_code == 403

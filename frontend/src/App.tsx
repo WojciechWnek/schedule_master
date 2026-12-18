@@ -4,6 +4,7 @@ import { Navigate, NavLink, Route, Routes } from "react-router-dom";
 import { useAuth } from "./auth";
 import Account from "./pages/Account";
 import AdminForm from "./pages/admin/AdminForm";
+import AdminHistory from "./pages/admin/AdminHistory";
 import AdminHome from "./pages/admin/AdminHome";
 import AdminList from "./pages/admin/AdminList";
 import Employees from "./pages/Employees";
@@ -72,6 +73,7 @@ export default function App() {
           <Route path="/employees" element={<Protected manager><Employees /></Protected>} />
           <Route path="/settings" element={<Protected manager><Settings /></Protected>} />
           <Route path="/admin" element={<Protected admin><AdminHome /></Protected>} />
+          <Route path="/admin/history" element={<Protected admin><AdminHistory /></Protected>} />
           <Route path="/admin/:model" element={<Protected admin><AdminList /></Protected>} />
           <Route path="/admin/:model/add" element={<Protected admin><AdminForm /></Protected>} />
           <Route path="/admin/:model/:id" element={<Protected admin><AdminForm /></Protected>} />

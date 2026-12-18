@@ -1,5 +1,5 @@
 """The admin panel's API: the same list / read / create / update / delete over every model, for admins only."""
-from datetime import date
+from datetime import UTC, date
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
@@ -9,8 +9,9 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..deps import require_admin
-from ..models import Location, ShiftType, User
-from ..services.admin import RESOURCES, Resource, Shifts
+from ..models import AdminLog, Location, ShiftType, User
+from ..services import audit
+from ..services.admin import DELETE, RESOURCES, Resource, Shifts
 from .users import LIMIT_QUERY, _paginate
 
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_admin)])
@@ -35,9 +36,10 @@ def _names(db: Session) -> dict[str, dict[int, str]]:
             for name, model in (("users", User), ("shift_types", ShiftType), ("locations", Location))}
 
 
-def _commit(db: Session) -> None:
+def _commit(db: Session, save=None) -> None:
+    """Commit (or run `save`, for a flush), turning a lost race for a unique value or time slot into a 409."""
     try:
-        db.commit()
+        (save or db.commit)()
     except IntegrityError:  # a concurrent change took the name, email or time slot first
         db.rollback()
         raise HTTPException(409, "This conflicts with a change made a moment ago; reload and try again") from None
@@ -54,6 +56,18 @@ def choices(db: Session = Depends(get_db)):
     """The options of every reference field."""
     return {name: [{"id": i, "label": label} for i, label in sorted(rows.items(), key=lambda r: (r[1].lower(), r[0]))]
             for name, rows in _names(db).items()}
+
+
+@router.get("/log")
+def history(model: str = "", page: int = Query(1, ge=1), limit: str = LIMIT_QUERY, db: Session = Depends(get_db)):
+    """What was done in the panel, newest first."""
+    where = [AdminLog.model == model] if model else []
+    total = db.scalar(select(func.count()).select_from(AdminLog).where(*where)) or 0
+    page, pages, page_size, offset = _paginate(total, page, limit)
+    entries = db.scalars(select(AdminLog).where(*where).order_by(AdminLog.id.desc()).limit(page_size).offset(offset))
+    items = [{"id": e.id, "at": e.at.replace(tzinfo=e.at.tzinfo or UTC).isoformat(), "actor": e.actor_name, "action": e.action,
+              "model": e.model, "object_id": e.object_id, "label": e.object_label, "changes": e.changes} for e in entries]
+    return {"items": items, "total": total, "page": page, "pages": pages, "page_size": page_size}
 
 
 @router.get("/{name}")
@@ -106,8 +120,17 @@ def bulk(name: str, data: BulkIn, db: Session = Depends(get_db), me: User = Depe
         raise HTTPException(422, "Unknown action")
     ids = list(dict.fromkeys(data.ids))
     for object_id in ids:
-        res.act(db, data.action, _get(db, res, object_id), me)
-        db.flush()  # the session doesn't flush by itself, and later rows must see this one's change
+        obj = _get(db, res, object_id)
+        label = res.label_of(db, obj)
+        if data.action == DELETE.name:
+            notes, before, after = res.related(db, obj), None, None
+        else:
+            notes, before = [], audit.snapshot(db, res, obj)
+        res.act(db, data.action, obj, me)
+        if data.action != DELETE.name:
+            after = audit.snapshot(db, res, obj)
+        audit.record(db, me, data.action, res, object_id, label, before, after, notes)
+        _commit(db, db.flush)  # the session doesn't flush by itself, and later rows must see this one's change
     _commit(db)
     return {"changed": len(ids)}
 
@@ -119,25 +142,34 @@ def read_row(name: str, object_id: int, db: Session = Depends(get_db)):
     return {**res.row(db, obj, _names(db)), "related": res.related(db, obj)}
 
 
-@router.post("/{name}", status_code=201)
-def create_row(name: str, data: dict = Body(), db: Session = Depends(get_db), me: User = Depends(require_admin)):
-    res = resource(name)
-    obj = res.save(db, None, data, me)
+def _save(db: Session, res: Resource, obj, data: dict, actor: User):
+    """Create (`obj` None) or update a row and write it in the history."""
+    before = None if obj is None else audit.snapshot(db, res, obj)
+    obj = res.save(db, obj, data, actor)
+    _commit(db, db.flush)  # a new row needs its id
+    notes = ["Password changed"] if before and data.get("password") else []
+    audit.record(db, actor, "change" if before else "add", res, obj.id, res.label_of(db, obj), before, audit.snapshot(db, res, obj), notes)
     _commit(db)
     return res.row(db, obj, _names(db))
+
+
+@router.post("/{name}", status_code=201)
+def create_row(name: str, data: dict = Body(), db: Session = Depends(get_db), me: User = Depends(require_admin)):
+    return _save(db, resource(name), None, data, me)
 
 
 @router.put("/{name}/{object_id}")
 def update_row(name: str, object_id: int, data: dict = Body(), db: Session = Depends(get_db), me: User = Depends(require_admin)):
     """Replace a row's fields; anything left out takes its default, except a password, which stays."""
     res = resource(name)
-    obj = res.save(db, _get(db, res, object_id), data, me)
-    _commit(db)
-    return res.row(db, obj, _names(db))
+    return _save(db, res, _get(db, res, object_id), data, me)
 
 
 @router.delete("/{name}/{object_id}", status_code=204)
 def delete_row(name: str, object_id: int, db: Session = Depends(get_db), me: User = Depends(require_admin)):
     res = resource(name)
-    res.delete(db, _get(db, res, object_id), me)
+    obj = _get(db, res, object_id)
+    label, notes = res.label_of(db, obj), res.related(db, obj)
+    res.delete(db, obj, me)
+    audit.record(db, me, DELETE.name, res, object_id, label, notes=notes)
     _commit(db)

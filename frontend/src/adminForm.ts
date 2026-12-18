@@ -12,6 +12,9 @@ export interface AdminModel { name: string; label: string; label_plural: string;
 export type AdminValue = string | number | boolean | number[] | null;
 export interface AdminRow { id: number; label: string; values: Record<string, AdminValue>; refs: Record<string, string[]> }
 export interface AdminPage { items: AdminRow[]; total: number; page: number; pages: number; page_size: number }
+export interface AdminChange { field: string; before: string | null; after: string | null }
+export interface AdminLogEntry { id: number; at: string; actor: string; action: string; model: string; object_id: number; label: string; changes: AdminChange[] }
+export interface AdminLogPage { items: AdminLogEntry[]; total: number; page: number; pages: number; page_size: number }
 export type AdminChoices = Record<string, { id: number; label: string }[]>;
 
 export const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

@@ -230,7 +230,7 @@ class Users(Resource):
 
     def related(self, db, obj):
         count = db.scalar(select(func.count()).select_from(Shift).where(Shift.employee_id == obj.id))
-        return [f"{count} of their shifts will be deleted"] if count else []
+        return [f"Also deletes {count} of their shifts"] if count else []
 
     def delete(self, db, obj, actor):
         if obj.id == actor.id:
@@ -325,7 +325,7 @@ class ShiftTypes(Resource):
     def related(self, db, obj):
         count = db.scalar(select(func.count()).select_from(User).where(
             or_(User.preferred_shift == obj.id, User.default_shift == obj.id)))
-        return [f"{count} people will lose it as their shift"] if count else []
+        return [f"Cleared as the shift of {count} people"] if count else []
 
     def delete(self, db, obj, actor):
         cleanup.delete_shift_type(db, obj)
@@ -348,7 +348,7 @@ class Locations(Resource):
 
     def related(self, db, obj):
         count = sum(obj.id in (u.preferred_location_ids or []) + (u.default_location_ids or []) for u in db.scalars(select(User)))
-        return [f"It will be removed from {count} people"] if count else []
+        return [f"Removed from {count} people"] if count else []
 
     def delete(self, db, obj, actor):
         cleanup.delete_location(db, obj)

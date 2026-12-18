@@ -11,7 +11,7 @@ import { Loading } from "../../components/ui/typography";
 export default function AdminHome() {
   const models = useQuery({ queryKey: ["admin", "models"], queryFn: adminApi.models });
   return (
-    <Page title="Admin">
+    <Page title="Admin" actions={<Button asChild variant="outline"><Link to="/admin/history">History</Link></Button>}>
       {models.isError && <LoadError message={`Couldn't load the admin panel: ${models.error.message}`} onRetry={() => { void models.refetch(); }} />}
       {models.isPending && <Loading />}
       {models.data && (

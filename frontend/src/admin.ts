@@ -1,11 +1,12 @@
 // The admin panel's API.
-import type { AdminChoices, AdminModel, AdminPage, AdminRow } from "./adminForm";
+import type { AdminChoices, AdminLogPage, AdminModel, AdminPage, AdminRow } from "./adminForm";
 import { request } from "./api";
 
 export * from "./adminForm";
 
 export const adminApi = {
   models: () => request<AdminModel[]>("/admin"),
+  history: (query: string) => request<AdminLogPage>(`/admin/log?${query}`),
   choices: () => request<AdminChoices>("/admin/choices"),
   /** `query` is the page's own query string; the viewer's offset is added so date filters mean their days. */
   list: (model: string, query: string) => request<AdminPage>(`/admin/${model}?${query}&tz=${-new Date().getTimezoneOffset()}`),
