@@ -125,6 +125,7 @@ export default function AdminList() {
               <input type="checkbox" className={CHECK} aria-label="Choose all on this page" disabled={!onPage.length}
                      checked={onPage.length > 0 && chosen.length === onPage.length} onChange={(e) => choose(e.target.checked ? onPage : [])} />
             </Th>
+            <Th className="w-16">ID</Th>
             {columns.map((f) => (
               <Th key={f.name} aria-sort={sort === f.name ? "ascending" : sort === `-${f.name}` ? "descending" : undefined}>
                 {f.sortable
@@ -145,6 +146,7 @@ export default function AdminList() {
                 <input type="checkbox" className={CHECK} aria-label={`Choose ${row.label}`} checked={chosen.includes(row.id)}
                        onChange={(e) => choose(e.target.checked ? [...chosen, row.id] : chosen.filter((id) => id !== row.id))} />
               </Td>
+              <Td className="tabular-nums text-muted-foreground">{row.id}</Td>
               {columns.map((f, i) => i === 0
                 // the first column names the row and opens it
                 ? <Th key={f.name} scope="row"><Link className="underline underline-offset-4" to={`/admin/${name}/${row.id}`}><Truncate className="max-w-[220px]">{formatValue(f, row)}</Truncate></Link></Th>
