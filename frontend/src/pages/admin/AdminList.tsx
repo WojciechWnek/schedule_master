@@ -86,12 +86,7 @@ export default function AdminList() {
   const picked = `${chosen.length} ${(chosen.length === 1 ? model.label : model.label_plural).toLowerCase()}`;
 
   return (
-    <Page title={model.label_plural} actions={
-      <div className="flex gap-2">
-        <Button asChild variant="outline"><Link to="/admin">All data</Link></Button>
-        <Button asChild><Link to={`/admin/${name}/add`}>Add {model.label.toLowerCase()}</Link></Button>
-      </div>
-    }>
+    <Page title={model.label_plural} actions={<Button asChild><Link to={`/admin/${name}/add`}>Add {model.label.toLowerCase()}</Link></Button>}>
       {rows.isError && <LoadError message={`Couldn't load ${model.label_plural.toLowerCase()}: ${rows.error.message}`} onRetry={() => { void rows.refetch(); }} />}
       <div className="my-3 flex flex-wrap items-center gap-2.5" role="search" aria-label={`Filter ${model.label_plural.toLowerCase()}`}>
         <SearchInput key={name} label={`Search ${model.label_plural.toLowerCase()}`} placeholder={`Search ${model.label_plural.toLowerCase()}`} value={params.get("q") ?? ""} onChange={(q) => change({ q })} />

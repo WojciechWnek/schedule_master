@@ -45,7 +45,7 @@ function Editor({ model, choices, row }: { model: AdminModel; choices: AdminChoi
   const groups = [...new Set(fields.map((f) => f.group))];
   return (
     <FormCard
-      className="mx-auto max-w-[560px]"
+      className="max-w-[560px]"
       header={<Title className="wrap-anywhere">{row ? `Edit ${noun}` : `Add ${noun}`}</Title>}
       onSubmit={() => save.mutate()}
       error={save.error?.message}

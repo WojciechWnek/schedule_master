@@ -5,7 +5,6 @@ import Dropdown from "../../components/Dropdown";
 import LoadError from "../../components/LoadError";
 import Page from "../../components/Page";
 import Pager from "../../components/Pager";
-import { Button } from "../../components/ui/button";
 import { Label } from "../../components/ui/label";
 import { Table, Td, Th } from "../../components/ui/table";
 import { Loading, Note } from "../../components/ui/typography";
@@ -32,7 +31,7 @@ export default function AdminHistory() {
   const total = log.data?.total ?? 0;
 
   return (
-    <Page title="History" actions={<Button asChild variant="outline"><Link to="/admin">All data</Link></Button>}>
+    <Page title="History">
       {log.isError && <LoadError message={`Couldn't load the history: ${log.error.message}`} onRetry={() => { void log.refetch(); }} />}
       <div className="my-3 max-w-[260px]">
         <Label>Data

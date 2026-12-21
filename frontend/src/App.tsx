@@ -5,6 +5,7 @@ import { isManager } from "./api";
 import { useAuth } from "./auth";
 import Account from "./pages/Account";
 import AdminForm from "./pages/admin/AdminForm";
+import AdminLayout from "./pages/admin/AdminLayout";
 import AdminHistory from "./pages/admin/AdminHistory";
 import AdminHome from "./pages/admin/AdminHome";
 import AdminList from "./pages/admin/AdminList";
@@ -73,11 +74,13 @@ export default function App() {
           <Route path="/account" element={<Protected><Account /></Protected>} />
           <Route path="/employees" element={<Protected manager><Employees /></Protected>} />
           <Route path="/settings" element={<Protected manager><Settings /></Protected>} />
-          <Route path="/admin" element={<Protected admin><AdminHome /></Protected>} />
-          <Route path="/admin/history" element={<Protected admin><AdminHistory /></Protected>} />
-          <Route path="/admin/:model" element={<Protected admin><AdminList /></Protected>} />
-          <Route path="/admin/:model/add" element={<Protected admin><AdminForm /></Protected>} />
-          <Route path="/admin/:model/:id" element={<Protected admin><AdminForm /></Protected>} />
+          <Route path="/admin" element={<Protected admin><AdminLayout /></Protected>}>
+            <Route index element={<AdminHome />} />
+            <Route path="history" element={<AdminHistory />} />
+            <Route path=":model" element={<AdminList />} />
+            <Route path=":model/add" element={<AdminForm />} />
+            <Route path=":model/:id" element={<AdminForm />} />
+          </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
