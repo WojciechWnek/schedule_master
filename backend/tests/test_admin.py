@@ -127,6 +127,7 @@ def test_admin_shifts_search_filter_sort_and_delete(client, admin):
     assert ids("") == [b, a]
     assert ids("sort=employee_id") == [a, b]
     assert ids("q=till") == [a] and ids("q=emp2") == [b] and ids("q=%25") == []
+    assert ids(f"q={a}") == [a] and ids(f"q=%23{b}") == [b] and ids("q=999999999999") == []
     assert ids("published=true") == [b] and ids(f"employee_id={emp}") == [a]
     assert ids("from=2030-01-08") == [b] and ids("to=2030-01-07") == [a]
     # 08:00 UTC on the 7th is still the 6th for someone ten hours behind

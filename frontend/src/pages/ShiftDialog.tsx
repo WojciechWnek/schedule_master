@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FormEvent, useState } from "react";
 import { api, ApiError, Shift, User } from "../api";
+import CopyId from "../components/CopyId";
 import { TextField } from "../components/Field";
 import MessageList from "../components/MessageList";
 import Modal, { DialogActions } from "../components/Modal";
@@ -71,6 +72,7 @@ export default function ShiftDialog({ state, users, onClose }: { state: DialogSt
         </>
       ) : (
         <form className="grid gap-3.5" onSubmit={submit}>
+          {shift && <CopyId label="Shift" id={shift.id} />}
           <Label>Employee
             <Dropdown value={String(employeeId)} onChange={(v) => setEmployeeId(+v)}
                       options={users.map((u) => ({ value: String(u.id), label: u.is_active ? u.name : `${u.name} (inactive)` }))} />

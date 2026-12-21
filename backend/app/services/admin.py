@@ -262,7 +262,11 @@ class Shifts(Resource):
 
     def search(self, stmt, q):
         matching = select(User.id).where(_like(User.name, q))
-        return stmt.where(or_(Shift.employee_id.in_(matching), _like(Shift.position, q)))
+        clauses = [Shift.employee_id.in_(matching), _like(Shift.position, q)]
+        number = q.strip().lstrip("#")  # the id shown in the shift dialog, with or without the #
+        if number.isascii() and number.isdigit() and len(number) <= 9:
+            clauses.append(Shift.id == int(number))
+        return stmt.where(or_(*clauses))
 
     def order(self, stmt, name, descending):
         if name != "employee_id":
