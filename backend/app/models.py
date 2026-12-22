@@ -1,7 +1,7 @@
 import enum
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import JSON, CheckConstraint, DateTime, Enum, ForeignKey, Index, String, true
+from sqlalchemy import JSON, CheckConstraint, Date, DateTime, Enum, ForeignKey, Index, String, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -99,6 +99,22 @@ class Shift(Base):
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
 
     employee: Mapped[User] = relationship(foreign_keys=[employee_id])
+
+
+class TimeOff(Base):
+    """Days someone can't work (leave, an appointment): whole calendar days, both ends included. Auto-schedule skips
+    them and a shift on one of them gets a warning; nothing blocks a manager from scheduling it anyway."""
+    __tablename__ = "time_off"
+    __table_args__ = (
+        Index("ix_time_off_user_start", "user_id", "start_date"),
+        CheckConstraint("end_date >= start_date", name="ck_time_off_end_not_before_start"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    start_date: Mapped[date] = mapped_column(Date)
+    end_date: Mapped[date] = mapped_column(Date)
+    note: Mapped[str] = mapped_column(String(120), default="")
 
 
 class AdminLog(Base):

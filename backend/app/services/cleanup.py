@@ -3,11 +3,12 @@ keys, and the location lists are JSON, which no key can cover. Callers commit.""
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
-from ..models import Location, Shift, ShiftType, User
+from ..models import Location, Shift, ShiftType, TimeOff, User
 
 
 def delete_user(db: Session, user: User) -> None:
     db.execute(delete(Shift).where(Shift.employee_id == user.id))
+    db.execute(delete(TimeOff).where(TimeOff.user_id == user.id))
     db.execute(update(Shift).where(Shift.created_by == user.id).values(created_by=None))
     db.delete(user)
 

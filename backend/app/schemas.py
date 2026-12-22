@@ -1,5 +1,5 @@
 import enum
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
@@ -218,6 +218,36 @@ class ShiftOut(BaseModel):
     def _ensure_utc(cls, v: datetime) -> datetime:
         # SQLite (tests) returns naive datetimes; Postgres returns aware ones.
         return v.replace(tzinfo=UTC) if v.tzinfo is None else v.astimezone(UTC)
+
+
+class TimeOffIn(BaseModel):
+    user_id: int | None = None  # managers may book it for someone else; employees only for themselves
+    start_date: date
+    end_date: date
+    note: str = Field(default="", max_length=120)
+
+    @field_validator("note")
+    @classmethod
+    def strip_note(cls, v: str) -> str:
+        return v.strip()
+
+    @model_validator(mode="after")
+    def check_order(self):
+        if self.end_date < self.start_date:
+            raise ValueError("end date must not be before the start date")
+        if (self.end_date - self.start_date).days >= 366:
+            raise ValueError("time off may not be longer than a year")
+        return self
+
+
+class TimeOffOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    user_id: int
+    start_date: date
+    end_date: date
+    note: str
+    warnings: list[str] = []  # on creation: shifts that are already scheduled in the period
 
 
 class ScheduleMode(str, enum.Enum):

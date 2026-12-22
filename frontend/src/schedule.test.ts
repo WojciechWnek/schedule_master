@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { Shift } from "./api";
+import type { Shift, TimeOff } from "./api";
 import { addDays } from "./dates";
-import { hoursInWeek, movedShift, parseOrder, parseWeek, scheduleQuery, segmentKey, segmentsByCell, weekWarnings } from "./schedule";
+import { hoursInWeek, movedShift, parseOrder, parseWeek, scheduleQuery, segmentKey, segmentsByCell, timeOffByCell, weekWarnings } from "./schedule";
 
 const WEEK = Array.from({ length: 7 }, (_, i) => addDays(new Date(2030, 0, 7), i)); // Mon 7 Jan .. Sun 13 Jan, local midnights
 
@@ -135,5 +135,20 @@ describe("weekWarnings", () => {
   });
   it("ignores shifts that started outside the week, and people with nothing to report", () => {
     expect(weekWarnings([warned(6, ["Weekly hours would be 55.0h (limit 48h)"]), warned(7, [])], WEEK[0]).size).toBe(0);
+  });
+});
+
+describe("timeOffByCell", () => {
+  const off = (user_id: number, start_date: string, end_date: string, note = ""): TimeOff => ({ id: 1, user_id, start_date, end_date, note, warnings: [] });
+
+  it("marks each day of the range for that person, ends included", () => {
+    const cells = timeOffByCell([off(1, "2030-01-08", "2030-01-10", "Trip")], WEEK);
+    expect([...cells.keys()]).toEqual([segmentKey(1, 1), segmentKey(1, 2), segmentKey(1, 3)]);
+    expect(cells.get(segmentKey(1, 2))).toBe("Trip");
+  });
+
+  it("clips a range that starts before or ends after the week", () => {
+    const cells = timeOffByCell([off(2, "2029-12-30", "2030-01-08"), off(3, "2030-01-13", "2030-01-20")], WEEK);
+    expect([...cells.keys()].sort()).toEqual([segmentKey(2, 0), segmentKey(2, 1), segmentKey(3, 6)].sort());
   });
 });

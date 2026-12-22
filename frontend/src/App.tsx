@@ -14,6 +14,7 @@ import Landing from "./pages/Landing";
 import Login from "./pages/Login";
 import Preferences from "./pages/Preferences";
 import Schedule from "./pages/Schedule";
+import TimeOff from "./pages/TimeOff";
 import Settings from "./pages/Settings";
 import SignUp from "./pages/SignUp";
 import { Button } from "./components/ui/button";
@@ -55,6 +56,7 @@ export default function App() {
           <nav aria-label="Main" className="flex flex-wrap gap-1">
             <NavLink to="/" end className={navClass}>Schedule</NavLink>
             <NavLink to="/preferences" className={navClass}>My preferences</NavLink>
+            <NavLink to="/time-off" className={navClass}>Time off</NavLink>
             <NavLink to="/account" className={navClass}>Account</NavLink>
             {isManager(user) && <NavLink to="/employees" className={navClass}>Employees</NavLink>}
             {isManager(user) && <NavLink to="/settings" className={navClass}>Settings</NavLink>}
@@ -71,6 +73,7 @@ export default function App() {
           <Route path="/signup" element={<SignUp />} />
           <Route path="/" element={loading ? <Loading className="text-center text-base" /> : user ? <Schedule /> : <Landing />} />
           <Route path="/preferences" element={<Protected><Preferences /></Protected>} />
+          <Route path="/time-off" element={<Protected><TimeOff /></Protected>} />
           <Route path="/account" element={<Protected><Account /></Protected>} />
           <Route path="/employees" element={<Protected manager><Employees /></Protected>} />
           <Route path="/settings" element={<Protected manager><Settings /></Protected>} />

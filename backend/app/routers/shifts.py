@@ -24,6 +24,7 @@ from ..schemas import (
 from ..services.autoschedule import auto_schedule
 from ..services.conflicts import Roster, _week_bounds, find_overlap, hour_warnings, warnings_for_shifts
 from ..services.export import shifts_csv, shifts_ics
+from ..services.timeoff import days_off
 
 router = APIRouter(prefix="/shifts", tags=["shifts"])
 
@@ -182,7 +183,8 @@ def copy_week(data: CopyWeekIn, db: Session = Depends(get_db), me: User = Depend
     people = {u.id: u for u in db.scalars(select(User).where(User.id.in_({s.employee_id for s in source})))}
     moved = [(s, _as_utc(s.start) + delta, _as_utc(s.end) + delta) for s in source]
     lo, hi = _week_bounds(min(m[1] for m in moved), max(m[2] for m in moved))
-    roster = Roster(list(db.scalars(select(Shift).where(Shift.start < hi, Shift.end > lo))))
+    roster = Roster(list(db.scalars(select(Shift).where(Shift.start < hi, Shift.end > lo))),
+                    days_off(db, {m[0].employee_id for m in moved}, lo, hi))
 
     tz = data.to_week_start.tzinfo
     created: list[Shift] = []

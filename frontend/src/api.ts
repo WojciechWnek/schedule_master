@@ -21,6 +21,10 @@ export interface Location { id: number; name: string }
 export interface Shift { id: number; employee_id: number; start: string; end: string; position: string; published: boolean; warnings: string[] }
 export interface ShiftInput { employee_id: number; start: string; end: string; position: string }
 
+/** Whole days someone can't work; both dates ("YYYY-MM-DD") are included. `warnings` is only filled in on creation. */
+export interface TimeOff { id: number; user_id: number; start_date: string; end_date: string; note: string; warnings: string[] }
+export interface TimeOffInput { user_id?: number; start_date: string; end_date: string; note: string }
+
 export type ScheduleMode = "preferences" | "coverage";
 export interface AutoScheduleResult { mode: ScheduleMode; created: Shift[]; skipped: string[]; uncovered: string[] }
 
@@ -131,5 +135,12 @@ export const api = {
     request<{ changed: number }>("/shifts/publish-week", { method: "POST", body: JSON.stringify({ week_start: toOffsetISO(weekStart), published }) }),
   clearWeek: (weekStart: Date) =>
     request<{ deleted: number }>("/shifts/clear-week", { method: "POST", body: JSON.stringify({ week_start: toOffsetISO(weekStart) }) }),
+  /** Employees get their own, managers everyone's; `from`/`to` are "YYYY-MM-DD" and either may be left out. */
+  timeOff: (range: { from?: string; to?: string } = {}) => {
+    const q = new URLSearchParams(Object.entries(range).filter(([, v]) => v) as [string, string][]).toString();
+    return request<TimeOff[]>(`/time-off${q ? `?${q}` : ""}`);
+  },
+  addTimeOff: (t: TimeOffInput) => request<TimeOff>("/time-off", { method: "POST", body: JSON.stringify(t) }),
+  deleteTimeOff: (id: number) => request<void>(`/time-off/${id}`, { method: "DELETE" }),
   deleteShift: (id: number) => request<void>(`/shifts/${id}`, { method: "DELETE" }),
 };

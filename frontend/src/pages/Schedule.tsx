@@ -17,7 +17,7 @@ import PeopleFilters from "../components/PeopleFilters";
 import IconButton from "../components/IconButton";
 import { addDays, formatDateTime, formatTime, sameDay, startOfWeek, toDateParam } from "../dates";
 import { activeFilterCount, EmployeeFilters, Limit, parseFilters, parseLimit, parsePage } from "../employees";
-import { hoursInWeek, movedShift, parseOrder, parseWeek, scheduleQuery, Segment, segmentKey, segmentsByCell, weekWarnings } from "../schedule";
+import { hoursInWeek, movedShift, parseOrder, parseWeek, scheduleQuery, Segment, segmentKey, segmentsByCell, timeOffByCell, weekWarnings } from "../schedule";
 import ShiftDialog, { DialogState } from "./ShiftDialog";
 import { invalidateSchedule } from "../refresh";
 import ShiftBlock from "../components/ShiftBlock";
@@ -35,6 +35,8 @@ const DAY_MS = 86_400_000;
 const HEAD = "border-b-2 border-l border-b-ink p-2 text-left text-sm font-medium first:border-l-0";
 // On phones a cell is a labelled line of the person's week, and empty days are left out.
 const CELL = "relative h-[76px] border-b border-l p-2 align-top phone:hidden phone:h-auto phone:border-l-0 phone:px-3 phone:py-2 phone:before:text-sm phone:before:text-muted-foreground phone:before:content-[attr(data-label)] phone:has-[[data-shift]]:grid phone:has-[[data-shift]]:grid-cols-[90px_1fr] phone:has-[[data-shift]]:gap-2";
+// time off: hatched, and kept on phones even when the day has no shift
+const OFF = "bg-[repeating-linear-gradient(135deg,transparent_0_6px,var(--color-rule)_6px_7px)] phone:grid phone:grid-cols-[90px_1fr] phone:gap-2";
 const SUB = "block font-normal text-muted-foreground";
 const dayFrac = (d: Date, dayStart: Date) => (+d - +dayStart) / DAY_MS;
 const hm = formatTime;
@@ -173,6 +175,11 @@ export default function Schedule() {
     queryFn: () => api.shifts(weekStart, weekEnd),
     placeholderData: keepPreviousData, // keep showing the old week (dimmed) instead of a blank grid while the next one loads
   });
+  const offQ = useQuery({
+    queryKey: ["time-off", "week", toDateParam(weekStart)],
+    queryFn: () => api.timeOff({ from: toDateParam(weekStart), to: toDateParam(addDays(weekStart, 6)) }),
+    placeholderData: keepPreviousData,
+  });
   const users = usersQ.data ?? [];
   const rows: User[] = rowsQ.data?.items ?? [];
   const total = rowsQ.data?.total ?? 0;
@@ -187,6 +194,7 @@ export default function Schedule() {
   const weekBusy = shiftsQ.isPlaceholderData || copy.isPending || clear.isPending || publish.isPending || move.isPending;
   // Group once per data/week change instead of re-filtering every cell on every render.
   const cells = useMemo(() => segmentsByCell(shifts, days), [shifts, days]);
+  const off = useMemo(() => timeOffByCell(offQ.data ?? [], days), [offQ.data, days]);
   const hours = useMemo(() => hoursInWeek(shifts, days), [shifts, days]);
   const warnings = useMemo(() => weekWarnings(shifts, weekStart), [shifts, weekStart]);
 
@@ -252,14 +260,17 @@ export default function Schedule() {
                 <th scope="row" className="w-[150px] border-b p-2 text-left font-bold phone:block phone:w-auto phone:border-0 phone:bg-ink phone:px-3 phone:text-sheet"><Truncate>{u.name}</Truncate></th>
                 {days.map((d, di) => {
                   const cell = segmentKey(u.id, di);
+                  const note = off.get(cell);
                   return (
                   <td key={+d} data-label={d.toLocaleDateString([], { weekday: "long" })}
-                      className={cn(CELL, manages && "cursor-pointer hover:bg-cell-hover", dropCell === cell && "bg-shift outline-2 -outline-offset-4 outline-shift-edge outline-dashed")}
+                      data-off={note !== undefined ? "" : undefined}
+                      className={cn(CELL, note !== undefined && OFF, manages && "cursor-pointer hover:bg-cell-hover", dropCell === cell && "bg-shift outline-2 -outline-offset-4 outline-shift-edge outline-dashed")}
                       onClick={() => manages && setDialog({ employeeId: u.id, date: d })}
                       onDragEnter={(e) => dragOver(e, u, cell)}
                       onDragOver={(e) => dragOver(e, u, cell)}
                       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropCell((c) => (c === cell ? null : c)); }}
                       onDrop={(e) => drop(e, u, di)}>
+                    {note !== undefined && <small className="absolute bottom-1 left-2 max-w-[calc(100%-1rem)] truncate text-[11px] text-muted-foreground phone:static phone:max-w-none" title={note || undefined}>Time off{note && `: ${note}`}</small>}
                     {(cells.get(cell) ?? []).map((seg) => {
                       const s = seg.shift;
                       const label = `${u.name}, ${longDay(d)}, ${hm(s.start)} to ${hm(s.end)}${s.position ? `, ${s.position}` : ""}`;

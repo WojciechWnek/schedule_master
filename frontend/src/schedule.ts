@@ -1,4 +1,4 @@
-import type { RowOrder, Shift, ShiftInput } from "./api";
+import type { RowOrder, Shift, ShiftInput, TimeOff } from "./api";
 import { EmployeeFilters, filterParams, Limit, NO_FILTERS } from "./employees";
 import { addDays, startOfWeek, toDateParam } from "./dates";
 
@@ -10,6 +10,18 @@ export interface Segment {
   end: Date;
   fromPrev: boolean; // the shift began on an earlier day
   toNext: boolean; // the shift continues past this day
+}
+
+/** The grid cells (employee x day, as segmentKey) that are time off, with the note if there is one. `days` are the local midnights of the week. */
+export function timeOffByCell(entries: TimeOff[], days: Date[]): Map<string, string> {
+  const cells = new Map<string, string>();
+  const names = days.map(toDateParam);
+  for (const t of entries) {
+    names.forEach((day, dayIndex) => {
+      if (day >= t.start_date && day <= t.end_date) cells.set(segmentKey(t.user_id, dayIndex), t.note);
+    });
+  }
+  return cells;
 }
 
 export const segmentKey = (employeeId: number, dayIndex: number) => `${employeeId}|${dayIndex}`;

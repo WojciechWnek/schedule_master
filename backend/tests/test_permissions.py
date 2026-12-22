@@ -6,8 +6,9 @@ from fastapi.routing import APIRoute
 
 from app.main import app
 
-# All an employee may change: their own account and preferences.
-EMPLOYEE_WRITES = {("PATCH", "/auth/me"), ("POST", "/auth/change-password"), ("PUT", "/users/{user_id}/preferences")}
+# All an employee may change: their own account, preferences and time off (the time-off routes check whose it is).
+EMPLOYEE_WRITES = {("PATCH", "/auth/me"), ("POST", "/auth/change-password"), ("PUT", "/users/{user_id}/preferences"),
+                   ("POST", "/time-off"), ("DELETE", "/time-off/{time_off_id}")}
 PUBLIC = {("POST", "/auth/login"), ("POST", "/auth/register")}
 
 

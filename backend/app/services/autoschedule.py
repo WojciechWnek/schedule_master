@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from ..models import Role, Shift, ShiftType, User
 from ..schemas import ScheduleMode
 from .conflicts import Roster, _week_bounds
+from .timeoff import days_off
 
 DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
@@ -51,7 +52,8 @@ def auto_schedule(db: Session, week_start: datetime, mode: ScheduleMode, manager
     week_hi = (week_start + timedelta(days=7)).astimezone(UTC)
     lo, hi = _week_bounds(min((w[0] for w in windows.values()), default=week_lo), max((w[1] for w in windows.values()), default=week_hi))
     lo, hi = min(lo, week_lo), max(hi, week_hi)
-    roster = Roster(list(db.scalars(select(Shift).where(Shift.start < hi, Shift.end > lo))))
+    roster = Roster(list(db.scalars(select(Shift).where(Shift.start < hi, Shift.end > lo))),
+                    days_off(db, {e.id for e in employees}, lo, hi))
 
     def add(emp: User, start: datetime, end: datetime) -> None:
         warnings = roster.warnings(emp.id, start, end)  # before the shift joins the roster, as when saving one
@@ -73,6 +75,9 @@ def auto_schedule(db: Session, week_start: datetime, mode: ScheduleMode, manager
             if roster.overlaps(emp.id, start, end):
                 skipped.append(f"{label}: overlaps an existing shift")
                 continue
+            if roster.is_off(emp.id, start, end):
+                skipped.append(f"{label}: time off")
+                continue
             add(emp, start, end)
 
     # Phase 2 (coverage only): make sure every shift of every day has someone on it.
@@ -84,10 +89,11 @@ def auto_schedule(db: Session, week_start: datetime, mode: ScheduleMode, manager
                     continue
                 candidates = [
                     e for e in employees
-                    if not roster.overlaps(e.id, start, end) and not roster.warnings(e.id, start, end)
+                    if not roster.overlaps(e.id, start, end) and not roster.is_off(e.id, start, end)
+                    and not roster.warnings(e.id, start, end)
                 ]
                 if not candidates:
-                    uncovered.append(f"{DAY_NAMES[day]} {shift_type.name}: nobody available within hour limits")
+                    uncovered.append(f"{DAY_NAMES[day]} {shift_type.name}: nobody available (hour limits, time off)")
                     continue
                 # Prefer people who like this shift, then whoever has the fewest hours this week.
                 best = min(candidates, key=lambda e: (

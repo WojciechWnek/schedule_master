@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..models import Shift
+from .timeoff import DaysOff, days_off, off_warnings
 
 
 def find_overlap(db: Session, employee_id: int, start: datetime, end: datetime, exclude_id: int | None = None) -> Shift | None:
@@ -94,10 +95,10 @@ def _week_bounds(start: datetime, end: datetime) -> tuple[datetime, datetime]:
 
 
 def hour_warnings(db: Session, employee_id: int, start: datetime, end: datetime, exclude_id: int | None = None) -> list[str]:
-    """Daily/weekly hour-limit warnings for a shift that is about to be saved."""
+    """Warnings (hour limits, time off) for a shift that is about to be saved."""
     lo, hi = _week_bounds(start, end)
     others = [(_utc(s.start), _utc(s.end)) for s in _load_spans(db, {employee_id}, lo, hi) if s.id != exclude_id]
-    return _limit_warnings(others, start, end)
+    return _limit_warnings(others, start, end) + off_warnings(days_off(db, {employee_id}, start, end), employee_id, start, end)
 
 
 def warnings_for_shifts(db: Session, shifts: list[Shift], published_only: bool = False) -> dict[int, list[str]]:
@@ -111,9 +112,11 @@ def warnings_for_shifts(db: Session, shifts: list[Shift], published_only: bool =
     by_emp: dict[int, list[Shift]] = {}
     for s in _load_spans(db, {s.employee_id for s in shifts}, min(b[0] for b in bounds), max(b[1] for b in bounds), published_only):
         by_emp.setdefault(s.employee_id, []).append(s)
+    off = days_off(db, {s.employee_id for s in shifts}, min(_utc(s.start) for s in shifts), max(_utc(s.end) for s in shifts))
     return {
         s.id: _limit_warnings(
             [(_utc(o.start), _utc(o.end)) for o in by_emp.get(s.employee_id, []) if o.id != s.id], s.start, s.end)
+        + off_warnings(off, s.employee_id, s.start, s.end)
         for s in shifts
     }
 
@@ -121,7 +124,8 @@ def warnings_for_shifts(db: Session, shifts: list[Shift], published_only: bool =
 class Roster:
     """The shifts that exist (and those we add) as UTC spans, in memory."""
 
-    def __init__(self, shifts: list[Shift]):
+    def __init__(self, shifts: list[Shift], off: DaysOff | None = None):
+        self.off: DaysOff = off or {}
         self.by_employee: dict[int, list[Span]] = defaultdict(list)
         self.everyone: list[Span] = []
         for s in shifts:
@@ -136,7 +140,10 @@ class Roster:
         return any(a < end and b > start for a, b in self.by_employee[employee_id])
 
     def warnings(self, employee_id: int, start: datetime, end: datetime) -> list[str]:
-        return _limit_warnings(self.by_employee[employee_id], start, end)
+        return _limit_warnings(self.by_employee[employee_id], start, end) + off_warnings(self.off, employee_id, start, end)
+
+    def is_off(self, employee_id: int, start: datetime, end: datetime) -> bool:
+        return bool(off_warnings(self.off, employee_id, start, end))
 
     def hours(self, employee_id: int, lo: datetime, hi: datetime) -> float:
         return _span_hours(self.by_employee[employee_id], lo, hi)
