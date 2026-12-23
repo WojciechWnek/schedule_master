@@ -35,14 +35,14 @@ Created by `python -m app.seed` (also run on startup in Docker). Change these pa
 
 | Role | Email | Password |
 |---|---|---|
-| Admin | `manager@example.com` | `manager123` (defaults from `.env.example`) |
+| Admin | `admin@example.com` | `admin1234` (defaults from `.env.example`) |
 | Manager | `lead@example.com` | `password123` |
 | Employee | `alice@example.com` | `password123` |
 | Employee | `bob@example.com` | `password123` |
 | Employee | `carol@example.com` | `password123` |
 | Employee | `dave@example.com` | `password123` |
 
-The admin's credentials follow `SEED_MANAGER_EMAIL` / `SEED_MANAGER_PASSWORD` in your `.env`. Demo locations (Downtown, Airport, Warehouse) are seeded too.
+The admin's credentials follow `SEED_MANAGER_EMAIL` / `SEED_MANAGER_PASSWORD` in your `.env` (the names are historical: the account seeded this way is the admin; `lead@example.com` is the manager, without the admin panel). Demo locations (Downtown, Airport, Warehouse) are seeded too.
 
 ## Roles
 Each role can do everything the one below it can.
