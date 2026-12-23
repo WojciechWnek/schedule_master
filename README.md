@@ -4,6 +4,8 @@ Shift scheduling: managers build weekly schedules (by hand, by drag and drop, or
 
 **Features:** weekly grid with drafts and publishing · auto-schedule · people filters, sorting and paging (all on the server, kept in the URL) · shift types and locations · preferences and manager overrides · time off · CSV and calendar export · three roles · admin panel with history.
 
+A recorded tour (manager, employee and admin, about 3 minutes): [demo/schedule-master-demo.webm](demo/schedule-master-demo.webm).
+
 ## Run
 ```
 cp .env.example .env   # set SECRET_KEY
