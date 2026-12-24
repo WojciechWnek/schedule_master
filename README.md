@@ -5,9 +5,9 @@ Shift scheduling: managers build weekly schedules (by hand, by drag and drop, or
 **Features:** weekly grid with drafts and publishing · auto-schedule · people filters, sorting and paging (all on the server, kept in the URL) · shift types and locations · preferences and manager overrides · time off · CSV and calendar export · three roles · admin panel with history.
 
 ## Demo
-[![Schedule Master demo: auto-schedule, time off, an employee's view and the admin panel](demo/demo.gif)](demo/schedule-master-demo.webm)
+https://github.com/user-attachments/assets/a7cfc768-bf80-4a40-bf8b-4c7741327d14
 
-*About 50 seconds of highlights: a manager auto-schedules a week, looks up a shift's ID and books time off; an employee sees only their own shifts; the admin panel. The picture links to the full 3-minute tour ([WebM](demo/schedule-master-demo.webm); GitHub doesn't play it in the browser, so download it or use View raw).*
+*A 3-minute tour: a manager auto-schedules a week, looks up a shift's ID and books time off; an employee sees only their own shifts; the admin panel. The file is also in the repo: [demo/schedule-master-demo.webm](demo/schedule-master-demo.webm).*
 
 | Manager | Employee | Admin |
 |---|---|---|
